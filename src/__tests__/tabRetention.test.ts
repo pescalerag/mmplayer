@@ -1,5 +1,14 @@
 import { execFileSync } from 'node:child_process';
-import { createTabListener } from '../navigation/tabNavigation';
+import { createTabListener, getRequestedLibraryTab, openLibraryTab } from '../navigation/tabNavigation';
+
+it.each(['tracks', 'albums', 'artists', 'playlists', 'folders'] as const)('opens and resolves the Library tab %s by key', tab => {
+    const navigate = jest.fn();
+    openLibraryTab({ navigate }, tab);
+    expect(navigate).toHaveBeenCalledWith('Biblioteca', { screen: 'Library', params: { tab }, pop: true });
+    expect(getRequestedLibraryTab(navigate.mock.calls[0][1])).toBe(tab);
+    expect(getRequestedLibraryTab({ tab })).toBe(tab);
+    expect(getRequestedLibraryTab()).toBeUndefined();
+});
 
 it('lets routers switch tabs/pop details without resetting other routes', () => {
     const preventDefault = jest.fn(), reset = jest.fn();

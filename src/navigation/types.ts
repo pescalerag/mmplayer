@@ -1,5 +1,6 @@
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RouteProp, NavigatorScreenParams } from '@react-navigation/native';
+import type { LibraryTabType } from '../store/useSettingsStore';
 export type HomeStackParamList = {
     Home: undefined;
     ArtistDetail: { artistId: string; fromPlayer?: boolean };
@@ -25,7 +26,7 @@ export type ActivityStackParamList = {
 };
 
 export type LibraryStackParamList = {
-    Library: { tab?: 'albums' } | undefined;
+    Library: { tab?: LibraryTabType } | undefined;
     ArtistDetail: { artistId: string; fromPlayer?: boolean };
     AlbumDetail: { albumId: string; fromPlayer?: boolean };
     TagDetail: { tagId: string; tagName: string; tagColor: string };

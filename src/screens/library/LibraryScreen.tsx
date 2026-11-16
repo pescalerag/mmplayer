@@ -48,6 +48,7 @@ import Playlist from '../../database/models/Playlist';
 import Track from '../../database/models/Track';
 import { usePlaybackState } from '../../hooks/usePlaybackState';
 import { LibraryNavigationProp, LibraryStackParamList } from '../../navigation/types';
+import { getRequestedLibraryTab } from '../../navigation/tabNavigation';
 import { LibraryRefreshService } from '../../services/LibraryRefreshService';
 import { SmartList, SmartListService } from '../../services/SmartListService';
 
@@ -1106,8 +1107,9 @@ export default function LibraryScreen() {
         }
     };
 
-    // Convertir el order del store a rutas
-    const [index, setIndex] = useState(0);
+    const navigation = useNavigation<LibraryNavigationProp>();
+    const { params } = useRoute<RouteProp<LibraryStackParamList, 'Library'>>();
+    const handledParams = useRef<typeof params>(undefined);
     const routes = React.useMemo(() => {
         return libraryTabsOrder.map(key => {
             let title = '';
@@ -1122,14 +1124,15 @@ export default function LibraryScreen() {
         });
     }, [libraryTabsOrder, t]);
 
-    const libraryNavigation = useNavigation<LibraryNavigationProp>();
-    const route = useRoute<RouteProp<LibraryStackParamList, 'Library'>>();
+    const requestedTab = getRequestedLibraryTab(params);
+    const requestedIndex = routes.findIndex(item => item.key === requestedTab);
+    const [index, setIndex] = useState(() => Math.max(0, requestedIndex));
     useEffect(() => {
-        if (route.params?.tab !== 'albums') return;
-        const albumIndex = routes.findIndex(item => item.key === 'albums');
-        if (albumIndex >= 0) setIndex(albumIndex);
-        libraryNavigation.setParams({ tab: undefined });
-    }, [route.params?.tab, routes, libraryNavigation]);
+        if (!requestedTab || handledParams.current === params) return;
+        handledParams.current = params;
+        if (requestedIndex >= 0) setIndex(requestedIndex);
+        navigation.setParams({ tab: undefined });
+    }, [params, requestedTab, requestedIndex, navigation]);
     const activeTab = routes[index]?.key || 'albums';
 
     // Estado para guardar la altura dinámica del Título + Selectores
@@ -1157,10 +1160,6 @@ export default function LibraryScreen() {
 
     const flatListRef = useRef<any>(null);
     useScrollToTop(flatListRef);
-
-    const navigation = useNavigation<LibraryNavigationProp>();
-
-
 
     useEffect(() => {
         const tabNavigator: any = navigation.getParent();
@@ -1321,7 +1320,7 @@ export default function LibraryScreen() {
                             <TouchableOpacity
                                 testID={`library-tab-${route.key}`}
                                 accessibilityRole="tab"
-                                accessibilityState={{ selected: index === i }}
+                                aria-selected={index === i}
                                 style={[
                                     styles.tabButton,
                                     index === i && { backgroundColor: colors.accent },

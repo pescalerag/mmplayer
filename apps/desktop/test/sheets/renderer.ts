@@ -27,6 +27,7 @@ import { usePlayerStore } from '../../src/renderer/ports/playerStore';
 import { useSleepTimerStore } from '../../src/renderer/ports/sleepTimer';
 import { useSettingsStore } from '../../../../src/store/useSettingsStore';
 import { useLibraryStore } from '../../../../src/store/useLibraryStore';
+import i18n from '../../../../src/constants/i18n';
 import { useMultiSelectStore } from '../../../../src/store/useMultiSelectStore';
 import { useTagFormStore } from '../../../../src/store/useTagFormStore';
 import { useColorPickerModalStore } from '../../../../src/store/useColorPickerModalStore';
@@ -415,6 +416,31 @@ window.__runSheetAudit = async () => {
     'notification-settings': {}, 'queue-destination': { tracks: [track] }, 'queue': {}, 'local-cast': {},
   };
   window.__sheetAuditDriver = { models, specs, open, click, state, buttons, label, setInput, results };
+  await test('library-navigation', 'Ver todos abre Álbumes en Biblioteca', async () => {
+    const { libraryTabsOrder, homeSectionsVisibility } = useSettingsStore.getState();
+    const { albumSort } = useLibraryStore.getState();
+    const { rating } = track;
+    const screen = name => document.querySelector(`[data-testid="mobile-screen-${name}"]`);
+    const selected = tab => document.querySelector(`[data-testid="library-tab-${tab}"][aria-selected="true"]`);
+    try {
+      useSettingsStore.setState({ libraryTabsOrder: ['folders', 'tracks', 'artists', 'playlists', 'albums'], homeSectionsVisibility: { ...homeSectionsVisibility, top_rated_albums: true } });
+      await database.write(() => track.update(row => { row.rating = 5; }));
+      await reset();
+      const viewAll = () => screen('Home') && buttons(screen('Home')).find(el => label(el) === i18n.t('album_ranking.view_all') && el.parentElement.textContent.includes(i18n.t('home.top_rated_albums')));
+      await until(viewAll, 'No aparece Ver todos de Álbumes mejor valorados');
+      viewAll().click();
+      await until(() => screen('Library'), 'Ver todos no abre Biblioteca');
+      await until(() => selected('albums'), 'Ver todos no selecciona Álbumes');
+      assert(useLibraryStore.getState().albumSort === 'rating_desc', 'Ver todos pierde el orden por valoración');
+
+      document.querySelector('[data-testid="library-tab-folders"]').click();
+      await until(() => selected('folders'), 'El acceso directo impide cambiar de pestaña manualmente');
+    } finally {
+      useSettingsStore.setState({ libraryTabsOrder, homeSectionsVisibility });
+      useLibraryStore.getState().setAlbumSort(albumSort);
+      await database.write(() => track.update(row => { row.rating = rating; }));
+    }
+  }, 30000);
   await test('catalog','ALL: registro completo de sheets',async()=>{
     assert(window.__sheetExpectedTypes?.length,'No hay catalogo de tipos');
     const missing=window.__sheetExpectedTypes.filter(type=>!Object.hasOwn(specs,type));assert(!missing.length,'Faltan fixtures: '+missing.join(', '));
