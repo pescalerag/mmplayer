@@ -30,14 +30,14 @@ export function ActivityOptionTabs({
 
   return (
     <View ref={highlightsCardRef} onLayout={handleLayout} style={styles.optionTabsRow}>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabsContent}>
+      <ScrollView horizontal nestedScrollEnabled showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabsContent}>
       {OPTIONS.map((opt) => {
         const isActive = opt === activeOption;
         return (
           <TouchableOpacity
             key={opt}
             accessibilityRole="button"
-            accessibilityState={{ selected: isActive }}
+            aria-selected={isActive}
             onPress={() => onSelectOption(opt)}
             activeOpacity={0.75}
             style={[styles.optionTab, isActive && { borderBottomColor: colors.accent }]}
@@ -70,7 +70,9 @@ const styles = StyleSheet.create({
   tabsContent: { flexGrow: 1, gap: 8 },
   optionTab: {
     flex: 1,
+    minHeight: 44,
     minWidth: 78,
+    justifyContent: 'center',
     paddingHorizontal: 8,
     paddingVertical: 10,
     alignItems: 'center',

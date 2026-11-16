@@ -24,6 +24,14 @@ describe('compact chart layout', () => {
     expect(ticks[ticks.length - 1].index).toBe(30);
   });
 
+  it('centers interior labels on the contiguous touch columns', () => {
+    const width = 264;
+    const count = 12;
+    const { ticks } = getCompactChartLayout(width, count);
+    expect(ticks.slice(1, -1).map(tick => tick.left + tick.width / 2))
+      .toEqual(ticks.slice(1, -1).map(tick => (tick.index + 0.5) * width / count));
+  });
+
   it('handles empty charts and the initial render before width measurement', () => {
     expect(getCompactChartLayout(264, 0)).toEqual({ barWidth: 0, gap: 0, ticks: [] });
     expect(getCompactChartLayout(0, 31)).toEqual({ barWidth: 0, gap: 0, ticks: [] });

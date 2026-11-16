@@ -445,6 +445,37 @@ window.__runSheetAudit = async () => {
       await window.mmplayer.invoke('preferences', { playerVisible: preferences.playerVisible });
     }
   });
+  await test('v31-controls', 'Las barras y las etiquetas del gráfico abren el detalle por mes', async () => {
+    const play = await database.write(() => database.get('playback_history').create(row => {
+      row.itemId = track.id;
+      row.itemType = 'track';
+      row.playContext = 'chart-touch-test';
+      row.durationPlayed = 180;
+      row.playedAt = new Date();
+    }));
+    try {
+      await reset();
+      navigationRef.navigate('WeeklyActivity');
+      const root = () => document.querySelector('[data-testid="mobile-screen-WeeklyActivity"]');
+      const control = key => root() && buttons(root()).find(el => label(el) === i18n.t(key));
+      await until(() => control('activity.periods.year'), 'No aparecen los periodos de Actividad');
+      root().style.width = '320px';
+      control('activity.periods.year').click();
+      await until(() => control('activity.options.charts'), 'No aparece Gráficos');
+      control('activity.options.charts').click();
+      const bars = () => Array.from(root().querySelectorAll('[data-testid="activity-chart-bar"]'));
+      await until(() => bars().length > 1 && root().querySelector('[data-testid="activity-chart-tick"]'), 'No aparecen las barras por mes');
+      const [first, second] = bars();
+      assert(Math.abs(first.getBoundingClientRect().right - second.getBoundingClientRect().left) < 1, 'Quedan huecos sin respuesta entre barras');
+      root().querySelector('[data-testid="activity-chart-tick"]').click();
+      await until(() => control('activity.charts.close_detail') && first.getAttribute('aria-selected') === 'true', 'La etiqueta del eje no abre el detalle');
+      second.click();
+      await until(() => second.getAttribute('aria-selected') === 'true', 'No se puede tocar una barra diferente');
+    } finally {
+      await reset();
+      await database.write(() => play.destroyPermanently());
+    }
+  }, 25000);
   await test('library-navigation', 'Recientes abre la carpeta tras reproducir o mezclar', async () => {
     const { recentMedia } = usePlayerStore.getState();
     const folderPath = specs['folder-menu'].folderPath;
