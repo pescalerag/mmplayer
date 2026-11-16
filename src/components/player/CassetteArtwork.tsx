@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Platform, StyleSheet, Text, View } from 'react-native';
 import { Image } from 'expo-image';
 import Svg, { Circle, Defs, G, LinearGradient, Path, Rect, Stop, Text as SvgText } from 'react-native-svg';
@@ -65,6 +65,25 @@ function ReelHub() {
     </Svg>;
 }
 
+function CassetteCoverImage({ uri, scale, onReady }: Readonly<{ uri: string; scale: number; onReady?: () => void }>) {
+    const [isRetry, setIsRetry] = useState(false);
+
+    return <Image
+        key={isRetry ? 'plain' : 'blurred'}
+        source={{ uri }}
+        cachePolicy="memory-disk"
+        contentFit="cover"
+        blurRadius={isRetry ? 0 : 20 * scale}
+        transition={0}
+        onLoad={onReady}
+        onError={() => {
+            if (isRetry) onReady?.();
+            else setIsRetry(true);
+        }}
+        style={{ position: 'absolute', left: 24 * scale, top: 24 * scale, width: 352 * scale, height: 166 * scale, borderRadius: 8 * scale }}
+    />;
+}
+
 export const CassetteArtwork = React.memo(({ size, coverUrl, progress = 0, isPlaying = false, coverColor, albumTitle, onReady }: Readonly<CassetteArtworkProps>) => {
     const scale = size / 400;
     const tapeColor = coverColor || '#777b82';
@@ -104,8 +123,7 @@ export const CassetteArtwork = React.memo(({ size, coverUrl, progress = 0, isPla
     return <View testID="player-cassette-artwork" style={{ width: size, height: size, justifyContent: 'center', alignItems: 'center' }}>
         <View style={{ width: size, height: size * 0.65 }}>
             <CassetteShell />
-            {coverUrl && <Image source={{ uri: coverUrl }} recyclingKey={coverUrl} contentFit="cover" blurRadius={20 * scale} transition={0} onLoad={onReady} onError={onReady}
-                style={{ position: 'absolute', left: 24 * scale, top: 24 * scale, width: 352 * scale, height: 166 * scale, borderRadius: 8 * scale }} />}
+            {coverUrl && <CassetteCoverImage key={coverUrl} uri={coverUrl} scale={scale} onReady={onReady} />}
             <View pointerEvents="none" style={StyleSheet.absoluteFillObject}><CassetteDetails /></View>
             {!!albumTitle?.trim() && <Text numberOfLines={2} ellipsizeMode="tail" pointerEvents="none"
                 style={{ position: 'absolute', left: 88 * scale, top: 26 * scale, width: 272 * scale, height: 36 * scale,

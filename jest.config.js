@@ -77,6 +77,7 @@ module.exports = {
     'src/hooks/useObservedRefresh.ts',
     'src/hooks/useRetainedRanking.ts',
     'src/hooks/useLyricsDocument.ts',
+    'src/hooks/usePlayerVisualRecovery.ts',
     'src/navigation/tabNavigation.ts',
     'src/navigation/destinations.ts',
     'src/utils/scheduleScreenRefresh.ts',

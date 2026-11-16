@@ -79,6 +79,18 @@ describe('PlayerScreen visuals after returning from the background', () => {
         expect(revision).toBe(0);
     });
 
+    it('recovers when the app becomes active while the focus listener is being replaced', () => {
+        PlayerHarness(false);
+        changeState('background');
+        cleanup?.();
+        cleanup = undefined;
+        Object.assign(AppState, { currentState: 'active' });
+        PlayerHarness(true);
+        expect(revision).toBe(1);
+        changeState('active');
+        expect(revision).toBe(1);
+    });
+
     it('recovers from inactive state and removes its listener when disposed', () => {
         PlayerHarness(true);
         changeState('inactive');
