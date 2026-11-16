@@ -1,5 +1,4 @@
 import { useToastStore } from '../../store/useToastStore';
-import { useScreenDimensions } from '../../hooks/useScreenWidth';
 import appIcon from '../../assets/images/splash-icon.png';
 import { STATS_THEMES } from '../../theme/shareThemes';
 import i18n from '../../constants/i18n';
@@ -11,6 +10,9 @@ import {
   TouchableOpacity,
   ActivityIndicator,
   ScrollView,
+  PixelRatio,
+  Platform,
+  type TextProps,
 } from 'react-native';
 import ViewShot, { captureRef } from 'react-native-view-shot';
 import * as Sharing from 'expo-sharing';
@@ -24,8 +26,21 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useSettingsStore, StatsCardTheme } from '../../store/useSettingsStore';
 import { useAppTheme } from '../../hooks/useAppTheme';
 
+// The iOS backend converts points to pixels using the device's scale.
+const captureScale = Platform.OS === 'ios' ? PixelRatio.get() : 1;
+const CAPTURE_OPTIONS = {
+  format: 'png',
+  width: 1440 / captureScale,
+  height: 2560 / captureScale,
+  result: 'tmpfile',
+} as const;
+const CARD_WIDTH = 360;
+const CARD_HEIGHT = 640;
+const MAX_PREVIEW_HEIGHT = 550;
 
-
+function CardText(props: TextProps) {
+  return <Text {...props} allowFontScaling={false} />;
+}
 function formatDuration(seconds: number, t: any): string {
   if (!seconds || seconds <= 0) return `0 ${t('activity.min_suffix', { defaultValue: 'min' })}`;
   const minutes = Math.round(seconds / 60);
@@ -135,13 +150,11 @@ interface ShareCardProps {
   totalLabel: string;
   topArtists: any[];
   topSongs: any[];
-  cardWidth: number;
-  cardHeight: number;
   theme: StatsCardTheme;
   t: any;
 }
 
-const ShareCard = React.forwardRef<any, ShareCardProps>(
+const ShareCard = React.forwardRef<ViewShot, ShareCardProps>(
   (
     {
       formattedPeriodText,
@@ -150,8 +163,6 @@ const ShareCard = React.forwardRef<any, ShareCardProps>(
       totalLabel,
       topArtists,
       topSongs,
-      cardWidth,
-      cardHeight,
       theme,
       t,
     },
@@ -166,11 +177,8 @@ const ShareCard = React.forwardRef<any, ShareCardProps>(
     const cfg = THEME_CONFIGS[theme] || THEME_CONFIGS.default;
 
     return (
-      <ViewShot
-        ref={ref}
-        options={{ format: 'png', quality: 1, width: 1440, height: 2560 }}
-      >
-        <View style={[cardStyles.card, { width: cardWidth, height: cardHeight }]}>
+      <ViewShot ref={ref} style={cardStyles.canvas}>
+        <View style={cardStyles.card}>
           {/* Full Background Gradient */}
           <LinearGradient
             colors={cfg.backgroundColors}
@@ -187,26 +195,26 @@ const ShareCard = React.forwardRef<any, ShareCardProps>(
               contentFit="contain"
             />
             <View style={[cardStyles.statsBadge, { backgroundColor: cfg.badgeBackgroundColor }]}>
-              <Text style={[cardStyles.statsBadgeText, { color: cfg.badgeTextColor }]}>STATS</Text>
+              <CardText style={[cardStyles.statsBadgeText, { color: cfg.badgeTextColor }]} numberOfLines={1}>STATS</CardText>
             </View>
           </View>
 
           {/* Date Range */}
-          <Text style={cardStyles.dateRangeText}>{formattedPeriodText}</Text>
+          <CardText style={cardStyles.dateRangeText} numberOfLines={2}>{formattedPeriodText}</CardText>
 
           {/* Main Content (Top Artists + Top Songs) */}
-          <View style={cardStyles.mainContent}>
+          <View testID="stats-card-rankings" style={cardStyles.mainContent}>
             {/* Top 5 Artists */}
             {topArtists.length > 0 && (
               <View style={cardStyles.section}>
-                <Text style={[cardStyles.sectionTitle, { color: cfg.sectionTitleColor }]}>
+                <CardText style={[cardStyles.sectionTitle, { color: cfg.sectionTitleColor }]}>
                   {t('activity.top_artists', { defaultValue: 'TOP ARTISTAS' })}
-                </Text>
+                </CardText>
 
                 {/* Top 3 Artists */}
                 <View style={cardStyles.top3Container}>
                   {top3Artists.map((artist, idx) => (
-                    <View key={artist.id || idx} style={[cardStyles.top3Col, { width: (cardWidth - 40) / 3 }]}>
+                    <View key={artist.id || idx} style={cardStyles.top3Col}>
                       <View style={cardStyles.avatarWrapper}>
                         {artist.imageUrl ? (
                           <Image
@@ -225,17 +233,17 @@ const ShareCard = React.forwardRef<any, ShareCardProps>(
                             idx === 0 ? cardStyles.rank1 : idx === 1 ? cardStyles.rank2 : cardStyles.rank3,
                           ]}
                         >
-                          <Text style={cardStyles.rankBadgeText}>{idx + 1}</Text>
+                          <CardText style={cardStyles.rankBadgeText}>{idx + 1}</CardText>
                         </View>
                       </View>
-                      <Text style={cardStyles.itemName} numberOfLines={1}>
+                      <CardText style={cardStyles.itemName} numberOfLines={1}>
                         {artist.name}
-                      </Text>
-                      <Text style={cardStyles.itemDetail} numberOfLines={1}>
+                      </CardText>
+                      <CardText style={cardStyles.itemDetail} numberOfLines={1}>
                         {metric === 'duration'
                           ? formatDuration(artist.duration, t)
                           : `${artist.plays || 0} reps`}
-                      </Text>
+                      </CardText>
                     </View>
                   ))}
                 </View>
@@ -245,15 +253,15 @@ const ShareCard = React.forwardRef<any, ShareCardProps>(
                   <View style={cardStyles.cleanList}>
                     {remainingArtists.map((artist, idx) => (
                       <View key={artist.id || idx} style={cardStyles.cleanRow}>
-                        <Text style={[cardStyles.cleanRank, { color: cfg.cleanRankColor }]}>{idx + 4}.</Text>
-                        <Text style={cardStyles.cleanName} numberOfLines={1}>
+                        <CardText style={[cardStyles.cleanRank, { color: cfg.cleanRankColor }]}>{idx + 4}.</CardText>
+                        <CardText style={cardStyles.cleanName} numberOfLines={1}>
                           {artist.name}
-                        </Text>
-                        <Text style={cardStyles.cleanStat}>
+                        </CardText>
+                        <CardText style={cardStyles.cleanStat} numberOfLines={1}>
                           {metric === 'duration'
                             ? formatDuration(artist.duration, t)
                             : `${artist.plays || 0} reps`}
-                        </Text>
+                        </CardText>
                       </View>
                     ))}
                   </View>
@@ -264,14 +272,14 @@ const ShareCard = React.forwardRef<any, ShareCardProps>(
             {/* Top 5 Songs */}
             {topSongs.length > 0 && (
               <View style={cardStyles.section}>
-                <Text style={[cardStyles.sectionTitle, { color: cfg.sectionTitleColor }]}>
+                <CardText style={[cardStyles.sectionTitle, { color: cfg.sectionTitleColor }]}>
                   {t('activity.top_songs', { defaultValue: 'TOP CANCIONES' })}
-                </Text>
+                </CardText>
 
                 {/* Top 3 Songs */}
                 <View style={cardStyles.top3Container}>
                   {top3Songs.map((song, idx) => (
-                    <View key={song.id || idx} style={[cardStyles.top3Col, { width: (cardWidth - 40) / 3 }]}>
+                    <View key={song.id || idx} style={cardStyles.top3Col}>
                       <View style={cardStyles.coverWrapper}>
                         {song.coverUrl ? (
                           <Image
@@ -290,15 +298,15 @@ const ShareCard = React.forwardRef<any, ShareCardProps>(
                             idx === 0 ? cardStyles.rank1 : idx === 1 ? cardStyles.rank2 : cardStyles.rank3,
                           ]}
                         >
-                          <Text style={cardStyles.rankBadgeText}>{idx + 1}</Text>
+                          <CardText style={cardStyles.rankBadgeText}>{idx + 1}</CardText>
                         </View>
                       </View>
-                      <Text style={cardStyles.itemName} numberOfLines={1}>
+                      <CardText style={cardStyles.itemName} numberOfLines={1}>
                         {song.title}
-                      </Text>
-                      <Text style={cardStyles.itemDetail} numberOfLines={1}>
+                      </CardText>
+                      <CardText style={cardStyles.itemDetail} numberOfLines={1}>
                         {song.artistName || i18n.t('actions.unknown')}
-                      </Text>
+                      </CardText>
                     </View>
                   ))}
                 </View>
@@ -308,15 +316,15 @@ const ShareCard = React.forwardRef<any, ShareCardProps>(
                   <View style={cardStyles.cleanList}>
                     {remainingSongs.map((song, idx) => (
                       <View key={song.id || idx} style={cardStyles.cleanRow}>
-                        <Text style={[cardStyles.cleanRank, { color: cfg.cleanRankColor }]}>{idx + 4}.</Text>
-                        <Text style={cardStyles.cleanName} numberOfLines={1}>
-                          {song.title} <Text style={{ color: '#666666' }}>• {song.artistName}</Text>
-                        </Text>
-                        <Text style={cardStyles.cleanStat}>
+                        <CardText style={[cardStyles.cleanRank, { color: cfg.cleanRankColor }]}>{idx + 4}.</CardText>
+                        <CardText style={cardStyles.cleanName} numberOfLines={1}>
+                          {song.title} <CardText style={{ color: '#666666' }}>• {song.artistName}</CardText>
+                        </CardText>
+                        <CardText style={cardStyles.cleanStat} numberOfLines={1}>
                           {metric === 'duration'
                             ? formatDuration(song.duration, t)
                             : `${song.plays || 0} reps`}
-                        </Text>
+                        </CardText>
                       </View>
                     ))}
                   </View>
@@ -326,14 +334,14 @@ const ShareCard = React.forwardRef<any, ShareCardProps>(
           </View>
 
           {/* Large Total Stat Block */}
-          <View style={cardStyles.totalStatContainer}>
-            <Text style={cardStyles.totalStatLabel}>{totalLabel}</Text>
-            <Text style={[cardStyles.totalStatValue, { color: cfg.totalStatValueColor }]}>{totalValue}</Text>
+          <View testID="stats-card-total" style={cardStyles.totalStatContainer}>
+            <CardText style={cardStyles.totalStatLabel} numberOfLines={2}>{totalLabel}</CardText>
+            <CardText style={[cardStyles.totalStatValue, { color: cfg.totalStatValueColor }]} numberOfLines={2}>{totalValue}</CardText>
           </View>
 
           {/* Footer Slogan */}
-          <View style={cardStyles.cardFooter}>
-            <Text style={cardStyles.cardFooterText}>MMPlayer • Tu música local</Text>
+          <View testID="stats-card-footer" style={cardStyles.cardFooter}>
+            <CardText style={cardStyles.cardFooterText}>MMPlayer • Tu música local</CardText>
           </View>
         </View>
       </ViewShot>
@@ -344,7 +352,6 @@ const ShareCard = React.forwardRef<any, ShareCardProps>(
 ShareCard.displayName = 'ShareCard';
 
 export default function ActivityShareScreen() {
-  const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = useScreenDimensions();
   const { colors } = useAppTheme();
   const insets = useSafeAreaInsets();
   const navigation = useNavigation<any>();
@@ -367,30 +374,22 @@ export default function ActivityShareScreen() {
   } = route.params || {};
 
   const [isCapturing, setIsCapturing] = useState(false);
-  const viewShotRef = useRef<any>(null);
+  const [previewSpace, setPreviewSpace] = useState({ width: 0, height: 0 });
+  const viewShotRef = useRef<ViewShot>(null);
 
-  // Calculate 9:16 card dimensions to fit on screen without scrolling
-  const themeBarHeight = isVip ? 48 : 0;
-  const availableHeight = SCREEN_HEIGHT - insets.top - insets.bottom - 130 - themeBarHeight;
-  let cardHeight = Math.min(availableHeight, 550);
-  let cardWidth = cardHeight * (9 / 16);
-
-  if (cardWidth > SCREEN_WIDTH - 40) {
-    cardWidth = SCREEN_WIDTH - 40;
-    cardHeight = cardWidth * (16 / 9);
-  }
+  const previewScale = Math.max(0, Math.min(
+    previewSpace.width / CARD_WIDTH,
+    previewSpace.height / CARD_HEIGHT,
+    MAX_PREVIEW_HEIGHT / CARD_HEIGHT,
+  ));
+  const previewWidth = CARD_WIDTH * previewScale;
+  const previewHeight = CARD_HEIGHT * previewScale;
 
   const handleCaptureAndShare = async () => {
     if (!viewShotRef.current) return;
     try {
       setIsCapturing(true);
-      const uri = await captureRef(viewShotRef, {
-        format: 'png',
-        quality: 1,
-        width: 1440,
-        height: 2560,
-        result: 'tmpfile',
-      });
+      const uri = await captureRef(viewShotRef, CAPTURE_OPTIONS);
       setIsCapturing(false);
 
       const isAvailable = await Sharing.isAvailableAsync();
@@ -438,20 +437,28 @@ export default function ActivityShareScreen() {
       </View>
 
       {/* Card Preview Container */}
-      <View style={styles.previewContainer}>
-        <ShareCard
-          ref={viewShotRef}
-          formattedPeriodText={formattedPeriodText}
-          metric={metric}
-          totalValue={totalValue}
-          totalLabel={totalLabel}
-          topArtists={topArtists}
-          topSongs={topSongs}
-          cardWidth={cardWidth}
-          cardHeight={cardHeight}
-          theme={effectiveTheme}
-          t={t}
-        />
+      <View
+        style={styles.previewContainer}
+        onLayout={({ nativeEvent: { layout: { width, height } } }) => setPreviewSpace({ width, height })}
+      >
+        {previewScale > 0 && (
+          <View style={{ width: previewWidth, height: previewHeight }}>
+            {/* Scale outside ViewShot so capture uses the full card bounds. */}
+            <View style={[styles.previewCanvas, { transform: [{ scale: previewScale }] }]}>
+              <ShareCard
+                ref={viewShotRef}
+                formattedPeriodText={formattedPeriodText}
+                metric={metric}
+                totalValue={totalValue}
+                totalLabel={totalLabel}
+                topArtists={topArtists}
+                topSongs={topSongs}
+                theme={effectiveTheme}
+                t={t}
+              />
+            </View>
+          </View>
+        )}
       </View>
 
       {/* Selector Horizontal de Temas (Exclusivo para VIP) */}
@@ -503,8 +510,8 @@ export default function ActivityShareScreen() {
       {/* Share Button Below Card */}
       <TouchableOpacity
         onPress={handleCaptureAndShare}
-        disabled={isCapturing}
-        style={[styles.shareBtn, { width: Math.min(SCREEN_WIDTH - 40, cardWidth), backgroundColor: colors.accent }]}
+        disabled={isCapturing || previewScale === 0}
+        style={[styles.shareBtn, { width: Math.max(140, previewWidth), backgroundColor: colors.accent }]}
         activeOpacity={0.8}
       >
         {isCapturing ? (
@@ -547,15 +554,28 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   headerTitle: {
+    flexShrink: 1,
+    textAlign: 'center',
     color: '#FFFFFF',
     fontSize: 16,
     fontWeight: '700',
   },
   previewContainer: {
     flex: 1,
+    minHeight: 0,
+    alignSelf: 'stretch',
     justifyContent: 'center',
     alignItems: 'center',
     marginVertical: 6,
+    marginHorizontal: 20,
+  },
+  previewCanvas: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    width: CARD_WIDTH,
+    height: CARD_HEIGHT,
+    transformOrigin: 'top left',
   },
   shareBtn: {
     flexDirection: 'row',
@@ -611,7 +631,12 @@ const styles = StyleSheet.create({
 });
 
 const cardStyles = StyleSheet.create({
+  canvas: {
+    width: CARD_WIDTH,
+    height: CARD_HEIGHT,
+  },
   card: {
+    flex: 1,
     backgroundColor: '#030106',
     borderRadius: 0,
     padding: 20,
@@ -632,12 +657,14 @@ const cardStyles = StyleSheet.create({
   },
   statsBadge: {
     backgroundColor: '#8B5CF6',
+    minWidth: 72,
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 8,
   },
   statsBadgeText: {
     color: '#FFFFFF',
+    textAlign: 'center',
     fontSize: 11,
     fontWeight: '900',
     letterSpacing: 1,
@@ -650,7 +677,7 @@ const cardStyles = StyleSheet.create({
     textTransform: 'capitalize',
   },
   mainContent: {
-    flex: 1,
+    flexGrow: 1,
     justifyContent: 'space-around',
   },
   section: {
@@ -670,6 +697,7 @@ const cardStyles = StyleSheet.create({
   },
   top3Col: {
     alignItems: 'center',
+    width: '33.3333%',
   },
   avatarWrapper: {
     position: 'relative',
@@ -742,6 +770,7 @@ const cardStyles = StyleSheet.create({
     fontSize: 9,
     textAlign: 'center',
     marginTop: 1,
+    width: '100%',
   },
   cleanList: {
     marginTop: 4,
@@ -768,8 +797,11 @@ const cardStyles = StyleSheet.create({
   },
   cleanStat: {
     color: '#71717A',
+    flexShrink: 0,
+    minWidth: 48,
     fontSize: 9,
     fontWeight: '500',
+    textAlign: 'right',
   },
   totalStatContainer: {
     alignItems: 'center',
@@ -778,14 +810,18 @@ const cardStyles = StyleSheet.create({
     paddingVertical: 12,
   },
   totalStatLabel: {
+    alignSelf: 'stretch',
     color: '#A1A1AA',
+    textAlign: 'center',
     fontSize: 9,
     fontWeight: '800',
     letterSpacing: 1.5,
     marginBottom: 4,
   },
   totalStatValue: {
+    alignSelf: 'stretch',
     color: '#FFFFFF',
+    textAlign: 'center',
     fontSize: 30,
     fontWeight: '900',
     letterSpacing: -0.5,
@@ -796,7 +832,9 @@ const cardStyles = StyleSheet.create({
     marginTop: 2,
   },
   cardFooterText: {
+    alignSelf: 'stretch',
     color: '#FFFFFF',
+    textAlign: 'center',
     fontSize: 10,
     fontWeight: '600',
     letterSpacing: 0.5,

@@ -657,22 +657,54 @@ window.__runSheetAudit = async () => {
   await test('sharing','Song lyrics and activity cards export complete PNG files',async()=>{
     await reset();await player.pause();
     const cover=FileSystem.documentDirectory+'media_assets/album_covers/share-cover.png';const canvas=document.createElement('canvas');canvas.width=256;canvas.height=256;const context=canvas.getContext('2d');context.fillStyle='#ff4080';context.fillRect(0,0,256,256);context.fillStyle='#20c0ff';context.fillRect(64,64,128,128);await FileSystem.writeAsStringAsync(cover,canvas.toDataURL().split(',')[1],{encoding:'base64'});
+    const topArtists = Array.from({ length: 5 }, (_, index) => ({
+      id: 'artist-' + index, name: 'Artista Ñ ' + (index + 1), imageUrl: cover, duration: 30000 - index * 1000, plays: 50 - index,
+    }));
+    const topSongs = Array.from({ length: 5 }, (_, index) => ({
+      id: 'song-' + index, title: 'Canción de prueba ' + (index + 1), artistName: 'Un nombre de artista bastante largo', coverUrl: cover, duration: 20000 - index * 1000, plays: 30 - index,
+    }));
     const cards=[
       ['ShareSong',{title:'Canción de prueba 🎵',artist:'Artista Ñ',album:'Álbum',coverUrl:cover,fileUrl:models.track.fileUrl,duration:185},/Compartir imagen/],
       ['ShareLyrics',{title:'Canción con letras',artist:'Artista Ñ',album:'Álbum',coverUrl:cover,lyricsLines:[{time:1,text:'Primera línea con acentos'},{time:2,text:'Segunda línea de prueba'}],initialIndex:0},/Compartir imagen/],
-      ['ShareStats',{formattedPeriodText:'Octubre de 2026',metric:'duration',totalHours:12.5,totalPlays:123,topArtists:[{id:'a',name:'Artista Ñ',imageUrl:cover,duration:30000,plays:50}],topSongs:[{id:'t',title:'Canción de prueba',artistName:'Artista Ñ',coverUrl:cover,duration:20000,plays:30}]},/^Compartir$/],
+      ['ShareStats',{formattedPeriodText:'Octubre de 2026',metric:'duration',totalHours:93.2,totalPlays:123,topArtists,topSongs},/^Compartir$/],
     ];
-    for(const [cardIndex,[screen,params,shareLabel]] of cards.entries()){
-      await window.mmplayer.invoke('preferences',{zoomFactor:[.7,1,1.3][cardIndex]});
-      navigationRef.navigate(screen,params);await until(()=>document.querySelector('[data-testid="mobile-screen-'+screen+'"]'),'No abre '+screen);await wait(300);
-      if(screen==='ShareLyrics'){const next=buttons(document.querySelector('.center')).find(el=>/Continuar|Vista previa|Ver tarjeta/.test(label(el)));assert(next,'No permite previsualizar letras');next.click();await wait();}
-      const card=document.querySelector('[data-testid="desktop-share-card"]');assert(card,'No hay tarjeta '+screen);
-      window.__sheetLastSavedFile=null;const button=buttons(document.querySelector('.center')).find(el=>shareLabel.test(label(el)));assert(button,'No hay botón de compartir '+screen);button.click();
-      await bounded((async()=>{for(let i=0;i<150;i++){if(window.__sheetLastSavedFile)return;await wait(100);}throw Error('No guarda PNG '+screen);})(),'Captura '+screen,16000);await wait(250);
-      const path=window.__sheetLastSavedFile;assert((await FileSystem.getInfoAsync(path)).exists,'Archivo PNG ausente');const id=screen;console.log('SHEET_IMAGE '+JSON.stringify({id,path}));await until(()=>window.__sheetImage?.id===id,'No lee PNG');
-      const image=window.__sheetImage;assert(image.width===1440&&image.height===2560,'Resolución incorrecta '+screen+': '+image.width+'x'+image.height);assert(image.colors>100&&image.bright>50&&image.bytes>10000&&image.white<5000&&image.bottomBright>10,'Imagen vacía o sin texto '+screen+': '+JSON.stringify(image));
+    const { userTier, statsCardTheme } = useSettingsStore.getState();
+    let compactStats = false;
+    try {
+      for(const [cardIndex,[screen,params,shareLabel]] of cards.entries()){
+        if (screen === 'ShareStats') {
+          compactStats = true;
+          console.log('SHEET_SIZE ' + JSON.stringify({ id: 'compact-share-stats', width: 900, height: 640 }));
+          await until(() => window.__sheetSizeDone === 'compact-share-stats', 'No cambia la altura de la vista previa');
+          useSettingsStore.setState({ userTier: 'VIP', statsCardTheme: 'crimson' });
+        }
+        await window.mmplayer.invoke('preferences',{zoomFactor:[.7,1,1.3][cardIndex]});
+        navigationRef.navigate(screen,params);await until(()=>document.querySelector('[data-testid="mobile-screen-'+screen+'"]'),'No abre '+screen);await wait(300);
+        if(screen==='ShareLyrics'){const next=buttons(document.querySelector('.center')).find(el=>/Continuar|Vista previa|Ver tarjeta/.test(label(el)));assert(next,'No permite previsualizar letras');next.click();await wait();}
+        const card=document.querySelector('[data-testid="desktop-share-card"]');assert(card,'No hay tarjeta '+screen);
+        if (screen === 'ShareStats') {
+          const bounds = card.getBoundingClientRect();
+          assert(bounds.height < 500 && Math.abs(bounds.width / bounds.height - 9 / 16) < 0.01, 'La vista previa no se adapta en proporción');
+          const ranking = card.querySelector('[data-testid="stats-card-rankings"]');
+          const total = card.querySelector('[data-testid="stats-card-total"]');
+          const footer = card.querySelector('[data-testid="stats-card-footer"]');
+          const lastSong = [...ranking.querySelectorAll('[dir="auto"]')].find(row => row.textContent.startsWith(topSongs[4].title));
+          assert(lastSong && lastSong.getBoundingClientRect().bottom <= total.getBoundingClientRect().top, 'El total tapa la última canción');
+          assert(total.getBoundingClientRect().bottom <= footer.getBoundingClientRect().top && footer.getBoundingClientRect().bottom <= bounds.bottom, 'La firma queda superpuesta o fuera de la tarjeta');
+        }
+        window.__sheetLastSavedFile=null;const button=buttons(document.querySelector('.center')).find(el=>shareLabel.test(label(el)));assert(button,'No hay botón de compartir '+screen);button.click();
+        await bounded((async()=>{for(let i=0;i<150;i++){if(window.__sheetLastSavedFile)return;await wait(100);}throw Error('No guarda PNG '+screen);})(),'Captura '+screen,16000);await wait(250);
+        const path=window.__sheetLastSavedFile;assert((await FileSystem.getInfoAsync(path)).exists,'Archivo PNG ausente');const id=screen;console.log('SHEET_IMAGE '+JSON.stringify({id,path}));await until(()=>window.__sheetImage?.id===id,'No lee PNG');
+        const image=window.__sheetImage;assert(image.width===1440&&image.height===2560,'Resolución incorrecta '+screen+': '+image.width+'x'+image.height);assert(image.colors>100&&image.bright>50&&image.bytes>10000&&image.white<5000&&image.bottomBright>10,'Imagen vacía o sin texto '+screen+': '+JSON.stringify(image));
+      }
+    } finally {
+      useSettingsStore.setState({ userTier, statsCardTheme });
+      if (compactStats) {
+        console.log('SHEET_SIZE ' + JSON.stringify({ id: 'restore-share-stats', restore: true }));
+        await until(() => window.__sheetSizeDone === 'restore-share-stats', 'No restaura la ventana');
+      }
+      await window.mmplayer.invoke('preferences',{zoomFactor:1});
     }
-    await window.mmplayer.invoke('preferences',{zoomFactor:1});
     navigationRef.navigate('ShareSong',{title:'Sin portada',artist:'Prueba',coverUrl:null});await wait(300);
     const fallback=await captureRef(document.querySelector('[data-testid="desktop-share-card"]'),{format:'jpg',width:360,height:640,result:'data-uri'});assert(fallback.startsWith('data:image/jpeg;base64,'),'No soporta captura sin portada e icono/JPEG');
     window.__sheetLastSavedFile=null;window.__sheetSaveCancelled=false;window.__sheetCancelNextSave=true;
