@@ -1,6 +1,7 @@
 import { createTabListener } from './tabNavigation';
 import { Ionicons } from "@expo/vector-icons";
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
+import { useIsFocused } from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { LinearGradient } from "expo-linear-gradient";
 import React, { useEffect } from "react";
@@ -186,6 +187,7 @@ const TabBarBackground = () => {
 
 function MainTabs() {
   const insets = useSafeAreaInsets();
+  const isFocused = useIsFocused();
   const appTabsOrder = useSettingsStore(state => state.appTabsOrder);
   const initialAppRoute = useSettingsStore(state => state.initialAppRoute);
   const { colors } = useAppTheme();
@@ -276,9 +278,9 @@ function MainTabs() {
       >
         <View style={{ paddingHorizontal: 12 }} pointerEvents="box-none">
           <CastingBanner />
-          <MiniPlayer />
+          {isFocused && <MiniPlayer />}
         </View>
-        {Boolean(activeTrack) && (
+        {isFocused && Boolean(activeTrack) && (
           <Pressable
             android_disableSound={true}
             onStartShouldSetResponder={() => true}

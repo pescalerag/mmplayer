@@ -278,6 +278,7 @@ const MiniPlayerUI = ({ track, album, artist, artists, onPress }: MiniPlayerUIPr
                                 style={styles.trackTouchable}
                                 onPress={onPress}
                                 activeOpacity={0.9}
+                                accessibilityRole="button"
                             >
                                 <View style={styles.artworkContainer}>
                                     {album?.coverUrl && !imageError ? (
@@ -323,11 +324,10 @@ const ObservableMiniPlayerUI = withObservables(['trackModel'], ({ trackModel }) 
     artists: trackModel.queryCollaborators.observe(),
 }))(MiniPlayerUI);
 
-const MiniPlayer = () => {
+const MiniPlayer = ({ onPress }: { onPress?: () => void }) => {
     const activeTrackModel = usePlayerStore(state => state.activeTrack);
     const navigation = useNavigation<MainNavigationProp>();
-
-
+    const openPlayer = onPress ?? (() => navigation.navigate('Player'));
 
     if (!activeTrackModel) return null;
 
@@ -338,7 +338,7 @@ const MiniPlayer = () => {
                 album={(activeTrackModel as any).albumObj || null}
                 artist={(activeTrackModel as any).artistObj || null}
                 artists={(activeTrackModel as any).artistsList || []}
-                onPress={() => navigation.navigate('Player')}
+                onPress={openPlayer}
             />
         );
     }
@@ -346,7 +346,7 @@ const MiniPlayer = () => {
     return (
         <ObservableMiniPlayerUI
             trackModel={activeTrackModel}
-            onPress={() => navigation.navigate('Player')}
+            onPress={openPlayer}
         />
     );
 };
@@ -365,7 +365,7 @@ const getStyles = (
     fontWeights: any = DEFAULT_FONT_WEIGHTS,
     shadows: any = DEFAULT_SHADOWS
 ) => StyleSheet.create({
-    container: { width: '100%', height: layout.MINI_PLAYER_HEIGHT, borderRadius: radii.lg || 12, overflow: 'hidden', borderWidth: 1, borderColor: colors.overlayAlpha10, ...shadows.lg },
+    container: { width: '100%', height: layout.MINI_PLAYER_HEIGHT, borderRadius: radii.lg || 12, overflow: 'hidden', borderWidth: 1, borderColor: colors.overlayAlpha10, backgroundColor: colors.cardBackground, ...shadows.lg },
     miniPlayerRow: { flex: 1, flexDirection: 'row', alignItems: 'center', width: '100%' },
     swipeableArea: { flex: 1 },
     swipeableContent: { flex: 1, flexDirection: 'row', alignItems: 'center', paddingLeft: spacing.md || 12 },
