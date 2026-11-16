@@ -70,5 +70,7 @@ apps/desktop/release/
 .android-auto-debug/
 
 # Documentation
+/AGENTS.md
+/docs/session-notes/
 react-native-track-player-api/
 zustand-api/
