@@ -429,6 +429,22 @@ window.__runSheetAudit = async () => {
     recent.click();
     await until(() => recent.getAttribute('aria-selected') === 'true', 'No se puede abrir Anterior');
   });
+  await test('v31-controls', 'Los iconos de PlayerScreen cambian con el tema', async () => {
+    const { userTier, activeAppTheme } = useSettingsStore.getState();
+    const { preferences } = await window.mmplayer.invoke('state');
+    try {
+      await window.mmplayer.invoke('preferences', { playerVisible: true });
+      const icon = () => Array.from(document.querySelectorAll('.player-panel [aria-label]'))
+        .find(el => el.getAttribute('aria-label') === i18n.t('visualizer.menu_title'))?.firstElementChild;
+      for (const [theme, color] of [['legendary', 'rgb(243, 237, 223)'], ['retro', 'rgb(244, 242, 233)']]) {
+        useSettingsStore.setState({ userTier: 'VIP', activeAppTheme: theme });
+        await until(() => icon() && getComputedStyle(icon()).color === color, 'El icono no refleja el tema ' + theme);
+      }
+    } finally {
+      useSettingsStore.setState({ userTier, activeAppTheme });
+      await window.mmplayer.invoke('preferences', { playerVisible: preferences.playerVisible });
+    }
+  });
   await test('library-navigation', 'Recientes abre la carpeta tras reproducir o mezclar', async () => {
     const { recentMedia } = usePlayerStore.getState();
     const folderPath = specs['folder-menu'].folderPath;
