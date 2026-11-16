@@ -207,6 +207,27 @@ async function runActions(inventory) {
     rows[0].dispatchEvent(new DragEvent('dragstart',{bubbles:true,dataTransfer:new DataTransfer()}));await wait();rows[1].dispatchEvent(new DragEvent('dragover',{bubbles:true,dataTransfer:new DataTransfer()}));rows[1].dispatchEvent(new DragEvent('dragend',{bubbles:true,dataTransfer:new DataTransfer()}));await wait();
     await click(sheet,sheet==='home-sections'?'Listo':'Confirmar y Reiniciar');await wait(250);assert(JSON.stringify(useSettingsStore.getState()[key])!==JSON.stringify(before),'Orden no guardado');return 'Arrastre DOM y persistencia del orden comprobados';
   });
+  await test('library-tabs-order','Reordenar y guardar en una ventana baja',async()=>{
+    const { preferences } = await window.mmplayer.invoke('state');
+    const id = 'compact-library-tabs';
+    try {
+      console.log('SHEET_SIZE ' + JSON.stringify({ id, width: 900, height: 640 }));
+      await until(() => window.__sheetSizeDone === id, 'No cambia la altura de la ventana');
+      await window.mmplayer.invoke('preferences', { zoomFactor: 1.3 });
+      const root = await open('library-tabs-order');
+      const confirm = buttons(root).find(button => label(button) === 'Confirmar y Reiniciar');
+      assert(confirm, 'No aparece Confirmar y Reiniciar');
+      const bounds = confirm.getBoundingClientRect();
+      assert(bounds.height > 0 && bounds.top >= root.getBoundingClientRect().top && bounds.bottom <= Math.min(root.getBoundingClientRect().bottom, innerHeight), 'Confirmar y Reiniciar queda fuera de la zona visible');
+      assert(confirm.contains(document.elementFromPoint(bounds.left + bounds.width / 2, bounds.top + bounds.height / 2)), 'Confirmar y Reiniciar queda tapado');
+      confirm.click();
+      await until(() => !menu('library-tabs-order'), 'Confirmar y Reiniciar no cierra la sheet');
+    } finally {
+      console.log('SHEET_SIZE ' + JSON.stringify({ id: id + '-restore', restore: true }));
+      await until(() => window.__sheetSizeDone === id + '-restore', 'No restaura la ventana');
+      await window.mmplayer.invoke('preferences', { zoomFactor: preferences.zoomFactor });
+    }
+  });
   for(const sheet of ['notification-settings','home-sections'])await test(sheet,'Interruptores y guardar',async()=>{await open(sheet);const inputs=[...menu(sheet).querySelectorAll('input[type="checkbox"]')];assert(inputs.length,'No hay interruptores');const before=JSON.stringify(useSettingsStore.getState());for(const input of inputs){input.click();await wait(25);}await click(sheet,sheet==='home-sections'?'Listo':'Guardar preferencias');assert(JSON.stringify(useSettingsStore.getState())!==before,'No persiste preferencias');return `${inputs.length} interruptores modificados y guardados`;});
   await action('advanced-tag-search','Sheet audit tag',async()=>{await click('advanced-tag-search','Sheet audit tag');await click('advanced-tag-search','Buscar');assert(window.__sheetSearchResult?.includes.includes(models.tag.id),'No envía etiqueta incluida');});
   await action('advanced-tag-search','Borrar todo',async()=>{await click('advanced-tag-search','Sheet audit tag');await click('advanced-tag-search','Borrar todo');await click('advanced-tag-search','Buscar');assert(window.__sheetSearchResult?.includes.length===0&&window.__sheetSearchResult?.excludes.length===0,'No limpia filtros');});

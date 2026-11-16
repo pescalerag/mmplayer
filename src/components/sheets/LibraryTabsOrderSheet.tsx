@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
 import DraggableFlatList, { RenderItemParams } from 'react-native-draggable-flatlist';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { Ionicons } from '@expo/vector-icons';
@@ -21,6 +21,7 @@ const ALL_TABS: { id: LibraryTabType, labelKey: string, icon: any }[] = [
 export default function LibraryTabsOrderSheet() {
   const { t } = useTranslation();
   const { colors } = useAppTheme();
+  const { height } = useWindowDimensions();
   const { close: closeSheet } = useSheetProps('library-tabs-order');
   const { libraryTabsOrder } = useSettingsStore();
 
@@ -61,7 +62,7 @@ export default function LibraryTabsOrderSheet() {
   };
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, { height: Math.min(height * 0.7, 520) }]}>
       <View style={styles.header}>
         <Text style={styles.title}>{t('settings.library_tabs_title') || 'Pestañas de la biblioteca'}</Text>
         <Text style={styles.subtitle}>{t('settings.library_tabs_subtitle') || 'Personaliza la biblioteca'}</Text>
@@ -71,9 +72,10 @@ export default function LibraryTabsOrderSheet() {
         {t('settings.drag_to_reorder_library_tabs') || 'Orden de las pestañas (Mantén presionado para mover)'}
       </Text>
 
-      <GestureHandlerRootView style={{ height: 350, flexShrink: 1 }}>
+      <GestureHandlerRootView style={styles.list}>
         <DraggableFlatList
           data={data}
+          containerStyle={styles.list}
           onDragEnd={onDragEnd}
           keyExtractor={(item) => item.id}
           renderItem={renderItem}
@@ -84,6 +86,7 @@ export default function LibraryTabsOrderSheet() {
 
       <View style={styles.footer}>
         <TouchableOpacity
+          accessibilityRole="button"
           style={[styles.confirmButton, { backgroundColor: colors.accent }, isRestarting && { opacity: 0.7 }]}
           onPress={handleConfirmAndRestart}
           disabled={isRestarting}
@@ -134,11 +137,16 @@ const styles = StyleSheet.create({
     color: '#B3B3B3',
     marginVertical: 12,
   },
+  list: {
+    flex: 1,
+    minHeight: 0,
+  },
   listContent: {
     paddingTop: 10,
     paddingBottom: 40,
   },
   footer: {
+    flexShrink: 0,
     paddingTop: 10,
   },
   confirmButton: {
