@@ -732,6 +732,10 @@ export function getClientHtml(customTranslations?: Partial<LocalCastTranslations
         .lyrics-empty { font-size: 24px; font-weight: 700; color: rgba(255,255,255,.5); text-align: center; }
 
         .lyric-line {
+            --active-lyric-scale: 1.05;
+            /* Reserve space for the active scale inside the scroller's padding. */
+            width: calc(100% / var(--active-lyric-scale));
+            min-width: 0;
             font-size: 24px;
             font-weight: 700;
             line-height: 1.6;
@@ -740,13 +744,14 @@ export function getClientHtml(customTranslations?: Partial<LocalCastTranslations
             transition: all 0.35s ease;
             text-align: left;
             word-wrap: break-word;
+            overflow-wrap: anywhere;
             transform-origin: left center;
         }
 
         .lyric-line.active {
             color: var(--active-lyric-color, #FFFFFF);
             font-size: 32px;
-            transform: scale(1.05);
+            transform: scale(var(--active-lyric-scale));
             text-shadow: var(--active-lyric-shadow, 0 0 30px rgba(139, 92, 246, 0.6), 0 0 10px rgba(255, 255, 255, 0.4));
         }
 
