@@ -742,6 +742,7 @@
     "history_empty": "Ainda não há histórico",
     "clear_context": "Limpar contexto",
     "history_tab": "Anteriores",
+    "total_duration": "Duração total · {{duration}}",
     "hidden_upcoming": "e mais {{count}} música na fila",
     "hidden_upcoming_plural": "e mais {{count}} músicas na fila",
     "save_to_playlist_title": "Adicionar fila a uma playlist",

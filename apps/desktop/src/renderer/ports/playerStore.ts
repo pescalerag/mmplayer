@@ -10,6 +10,7 @@ import {
 } from "./queues";
 import { useSettingsStore } from "../../../../../src/store/useSettingsStore";
 import { useToastStore } from "../../../../../src/store/useToastStore";
+import { beginQueueSnapshotRead, publishNativeQueue } from "../../../../../src/store/useQueueSnapshotStore";
 import { ShuffleService } from "../../../../../src/services/ShuffleService";
 import i18n from "../../../../../src/constants/i18n";
 import type Track from "../../../../../src/database/models/Track";
@@ -737,7 +738,7 @@ player.setShuffleExclusionChecker((track) => {
 });
 
 let revision = 0;
-let queueSignature = "";
+let lastQueue: { slot: number; index: number; trackIds: string[]; track: LibraryTrack | null } | undefined;
 let lyricsPrefetchRevision = 0;
 let lyricsPrefetchTimer: ReturnType<typeof setTimeout> | undefined;
 function prefetchQueueLyrics(index: number, ids: string[]) {
@@ -752,11 +753,12 @@ function prefetchQueueLyrics(index: number, ids: string[]) {
 async function synchronizePlayer() {
   const view = player.getSnapshot();
   const queue = view.queues[view.activeQueue];
-  const signature = [view.activeQueue, queue.index, ...queue.trackIds].join(
-    ":",
-  );
-  const changedQueue = signature !== queueSignature;
-  queueSignature = signature;
+  const changedQueue = lastQueue?.slot !== view.activeQueue || lastQueue.index !== queue.index || lastQueue.trackIds !== queue.trackIds;
+  const queueTracks = changedQueue || lastQueue?.track !== view.track ? player.getQueueTracks() : null;
+  if (queueTracks) {
+    lastQueue = { slot: view.activeQueue, index: queue.index, trackIds: queue.trackIds, track: view.track };
+    publishNativeQueue(queueTracks, queue.index, beginQueueSnapshotRead());
+  }
   if (changedQueue) prefetchQueueLyrics(queue.index, [...queue.trackIds]);
   const isLooping = queue.repeat === "all";
   const hasPrev = queue.trackIds.length > 0 && (queue.index > 0 || isLooping);
@@ -766,10 +768,9 @@ async function synchronizePlayer() {
       isLooping ||
       queue.shuffleOnEnd);
   usePlayerStore.setState({
-    ...(changedQueue
+    ...(changedQueue && queueTracks
       ? {
-          userQueueSize: player
-            .getQueueTracks()
+          userQueueSize: queueTracks
             .slice(queue.index + 1)
             .filter((track) => track.isManual).length,
         }

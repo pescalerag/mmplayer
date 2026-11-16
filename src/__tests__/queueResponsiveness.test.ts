@@ -34,7 +34,7 @@ describe('QueueSheet responsiveness and reconciliation', () => {
 
     beforeEach(() => {
         jest.clearAllMocks();
-        nativeQueue = ['a', 'b', 'c', 'd'].map(id => ({ id, title: id, url: id, isManual: id === 'b' || id === 'c' }));
+        nativeQueue = ['a', 'b', 'c', 'd'].map((id, index) => ({ id, title: id, url: id, isManual: id === 'b' || id === 'c', duration: 60 * (index + 1) }));
         activeId = 'a';
         playerState = {
             userQueueSize: 2,
@@ -154,8 +154,10 @@ describe('QueueSheet responsiveness and reconciliation', () => {
         const b = QueueActionsService.remove(entry('b'), true)!;
         const c = QueueActionsService.remove(entry('c'), true)!;
         expect(ids()).toEqual(['a', 'd']);
+        expect(useQueueSnapshotStore.getState().totalDuration).toBe(300);
         const undo = QueueActionsService.undo([b, c]);
         expect(ids()).toEqual(['a', 'b', 'c', 'd']);
+        expect(useQueueSnapshotStore.getState().totalDuration).toBe(600);
         expect(playerState.userQueueSize).toBe(2);
         await undo;
         await settle();
@@ -249,9 +251,22 @@ describe('QueueSheet responsiveness and reconciliation', () => {
     it('stops playback and publishes an empty queue immediately', async () => {
         const stopped = QueueActionsService.stop();
         expect(ids()).toEqual([]);
+        expect(useQueueSnapshotStore.getState().totalDuration).toBe(0);
         await stopped; await settle();
         expect(playerState.clearPlayer).toHaveBeenCalledTimes(1);
         expect(nativeQueue).toEqual([]);
+    });
+
+    it('adds duplicate entries and ignores invalid durations in an initialized or replaced queue', async () => {
+        const song = { id: 'song', url: 'song', duration: 42.5 };
+        nativeQueue = [song, { ...song, id: 'same-song' }, ...[undefined, -5, Infinity, NaN].map((duration, index) => ({
+            id: `unknown-${index}`, url: 'unknown', duration,
+        }))];
+        useQueueSnapshotStore.setState({ ready: false });
+        await refreshQueueSnapshot();
+        expect(useQueueSnapshotStore.getState().totalDuration).toBe(85);
+        setQueueSnapshot([{ ...song, duration: 20 }], 0);
+        expect(useQueueSnapshotStore.getState().totalDuration).toBe(20);
     });
 
     it('ignores missing queue entries and refuses to remove the playing entry', async () => {

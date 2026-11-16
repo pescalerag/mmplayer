@@ -37,11 +37,12 @@ import { useAppTheme } from '../../hooks/useAppTheme';
 import { usePlayerStore } from '../../store/usePlayerStore';
 import { openPlaylistSelector, useUIStore } from '../../store/useUIStore';
 import { Layout, Spacing } from '../../theme/theme';
-import { refreshQueueSnapshot, subscribeToQueueSnapshot, useQueueSnapshotStore } from '../../store/useQueueSnapshotStore';
+import { refreshQueueSnapshot, useQueueSnapshotStore } from '../../store/useQueueSnapshotStore';
 import { useScreenDimensions } from '../../hooks/useScreenWidth';
 import { QueueActionsService, QueueRemoval } from '../../services/QueueActionsService';
 import { useCastStore } from '../../store/useCastStore';
 import { LocalCastService } from '../../services/LocalCastService';
+import { formatAlbumDuration, formatTrackTime } from '../../utils/time';
 
 const { height } = Dimensions.get('window');
 const TAB_BAR_INSET = 4;
@@ -74,8 +75,8 @@ export default function QueueSheet({ embedded = false, visible, onClose }: { emb
     const isPlayingGlobal = playbackState.state === State.Playing || playbackState.state === State.Buffering;
 
     const queue = useQueueSnapshotStore(state => state.queue);
-    useEffect(() => embedded ? subscribeToQueueSnapshot() : undefined, [embedded]);
     const activeIndex = useQueueSnapshotStore(state => state.activeIndex);
+    const totalDuration = useQueueSnapshotStore(state => state.totalDuration);
     const queueReady = useQueueSnapshotStore(state => state.ready);
     const isQueueEmpty = queue.length === 0;
     useEffect(() => {
@@ -137,7 +138,7 @@ export default function QueueSheet({ embedded = false, visible, onClose }: { emb
     const totalUpcomingCount = Math.max(0, queue.length - (activeIndex + 1));
 
     useEffect(() => {
-        if (isVisible) {
+        if (isVisible && !useQueueSnapshotStore.getState().ready) {
             void refreshQueueSnapshot().catch(error => console.error('QueueSheet: error cargando cola', error));
         }
     }, [isVisible]);
@@ -435,6 +436,13 @@ export default function QueueSheet({ embedded = false, visible, onClose }: { emb
                 {activeTab === 'queue' ? (
                     <View style={{ flex: 1 }}>
                         <View style={{ backgroundColor: colors.background, zIndex: 5, elevation: 5 }}>
+                            {totalDuration > 0 && (
+                                <Text testID="queue-total-duration" style={styles.totalDuration}>
+                                    {t('queue.total_duration', {
+                                        duration: totalDuration < 60 ? formatTrackTime(totalDuration) : formatAlbumDuration(totalDuration),
+                                    })}
+                                </Text>
+                            )}
                             {listHeader}
                             {Boolean(currentTrack) && <View style={[styles.separator, { marginBottom: 0 }]} />}
                         </View>
@@ -918,6 +926,12 @@ const createQueueStyles = (colors: QueueColors) => StyleSheet.create({
         fontSize: 11,
         fontFamily: 'Montserrat',
         fontWeight: '700',
+    },
+    totalDuration: {
+        color: colors.textSecondary,
+        fontSize: 12,
+        marginHorizontal: 24,
+        marginBottom: 8,
     },
     currentTrackRow: {
         flexDirection: 'row',

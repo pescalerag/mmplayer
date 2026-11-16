@@ -1,5 +1,6 @@
-import TrackPlayer from 'react-native-track-player';
+import TrackPlayer, { type Track } from 'react-native-track-player';
 import { usePlayerStore } from '../store/usePlayerStore';
+import { useQueueSnapshotStore } from '../store/useQueueSnapshotStore';
 import { useMultipleQueuesStore } from '../store/useMultipleQueuesStore';
 import { useCastStore } from '../store/useCastStore';
 import { database } from '../database';
@@ -52,6 +53,30 @@ it('loads the next songs before inserting a long played prefix and preserves eve
     expect(calls[2][1]).toBe(15);
     expect(calls[3][0].map((t: any) => t.id)).toEqual(['song36-entry36', 'song37-entry37', 'song38-entry38', 'song39-entry39']);
     expect(usePlayerStore.getState().isQueueLoading).toBe(false);
+});
+
+it('accumulates the duration of the loaded batches while the queue sheet is closed', async () => {
+    const tracks = Array.from({ length: 18 }, (_, index) => track(`duration${index}`));
+    let nativeQueue: Track[] = [];
+    const durations: number[] = [];
+    const unsubscribe = useQueueSnapshotStore.subscribe((state, previous) => {
+        if (state.totalDuration !== previous.totalDuration) durations.push(state.totalDuration);
+    });
+    (TrackPlayer.setQueue as jest.Mock).mockImplementationOnce(async (queue: Track[]) => { nativeQueue = [...queue]; });
+    const add = async (batch: Track[], index = nativeQueue.length) => { nativeQueue.splice(index, 0, ...batch); };
+    try {
+        await (TrackPlayer.getQueue as jest.Mock).withImplementation(async () => [...nativeQueue], async () => {
+            await (TrackPlayer.add as jest.Mock).withImplementation(add, async () => {
+                await usePlayerStore.getState().loadQueue(tracks, 1);
+                await settle();
+                expect(durations).toEqual([180, 2880]);
+                await jest.runAllTimersAsync();
+                expect(durations).toEqual([180, 2880, 3060, 3240]);
+            });
+        });
+    } finally {
+        unsubscribe();
+    }
 });
 
 it('discards a previous request whose selected-song metadata finishes after a newer playback', async () => {

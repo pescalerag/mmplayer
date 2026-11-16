@@ -1041,6 +1041,7 @@ import {
 import { resolveVisualizerColor } from "../../../src/utils/visualizerColors";
 import { useSettingsStore } from "../../../src/store/useSettingsStore";
 import { usePlayerStore } from "../src/renderer/ports/playerStore";
+import { useQueueSnapshotStore } from "../../../src/store/useQueueSnapshotStore";
 import { useCastStore } from "../src/renderer/ports/castStore";
 import { useMultipleQueuesStore } from "../src/renderer/ports/queues";
 import { useABRepeatStore } from "../src/renderer/ports/abRepeat";
@@ -2219,6 +2220,34 @@ function makeLibraryTrack(
     ...overrides,
   };
 }
+
+test("desktop queue duration stays current before opening the queue", async () => {
+  installFakeBrowserAudioEnvironment();
+  const state = emptyPlayer();
+  const first = makeLibraryTrack("duration-first", { duration: 90 });
+  const second = makeLibraryTrack("duration-second", { duration: 60 });
+  state.queues[0].trackIds = [first.id, second.id];
+  state.queues[1].trackIds = [second.id];
+  const total = () => useQueueSnapshotStore.getState().totalDuration;
+  try {
+    player.initialize(state, [first, second]);
+    assert.equal(total(), 150);
+    player.add([first], true);
+    assert.equal(total(), 240);
+    player.removeQueueEntries([1]);
+    assert.equal(total(), 150);
+    await player.skipTo(1);
+    assert.equal(total(), 150);
+    player.setTracks([first, { ...second, duration: 75 }]);
+    assert.equal(total(), 165);
+    player.switchQueue(1);
+    assert.equal(total(), 75);
+    player.clearQueue("all");
+    assert.equal(total(), 0);
+  } finally {
+    player.initialize(emptyPlayer(), []);
+  }
+});
 
 test("Section 1.2: Shuffle toggle saves original queue order, excludes shuffle-excluded tracks, and restores original order when untoggled", async () => {
   installFakeBrowserAudioEnvironment();

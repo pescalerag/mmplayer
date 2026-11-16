@@ -742,6 +742,7 @@
     "history_empty": "Aún no hay historial",
     "clear_context": "Borrar contexto",
     "history_tab": "Anterior",
+    "total_duration": "Duración total · {{duration}}",
     "hidden_upcoming": "y {{count}} canción más en la cola",
     "hidden_upcoming_plural": "y {{count}} canciones más en la cola",
     "save_to_playlist_title": "Añadir cola a lista de reproducción",

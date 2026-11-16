@@ -2007,6 +2007,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
       }
       if (metadataUpdates.length > 0) {
         await Promise.all(metadataUpdates);
+        void get().updateQueueStatus();
       }
 
       const updatedShuffleQueue = get().shuffleOriginalQueue.map((tpTrack) => {

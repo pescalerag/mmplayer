@@ -742,6 +742,7 @@
     "history_empty": "No history yet",
     "clear_context": "Clear context",
     "history_tab": "Previous",
+    "total_duration": "Total duration · {{duration}}",
     "hidden_upcoming": "and {{count}} more song in queue",
     "hidden_upcoming_plural": "and {{count}} more songs in queue",
     "save_to_playlist_title": "Add queue to playlist",
