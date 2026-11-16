@@ -23,6 +23,7 @@ import Artist from '../../database/models/Artist';
 import Track from '../../database/models/Track';
 import { useSyncedLyrics } from '../../hooks/useSyncedLyrics';
 import { LyricsService } from '../../services/LyricsService';
+import { getLyricsSearchErrorMessage, searchLyricsWithFeedback } from './lyricsSearchFeedback';
 
 import { usePlayerStore } from '../../store/usePlayerStore';
 
@@ -41,7 +42,7 @@ const LyricsViewUI = ({ track, artist, artists, isVisible, setVisible }: LyricsV
     const { t } = useTranslation();
 
     const flatListRef = useRef<FlatList>(null);
-    const { parsedLyrics, activeIndex, isLoading, isSynced, lyricsText } = useSyncedLyrics(track);
+    const { parsedLyrics, activeIndex, isLoading, isSynced, lyricsText, searchError } = useSyncedLyrics(track);
 
     // Resolve artist name from observed models
     const artistName = useMemo(() => {
@@ -84,28 +85,7 @@ const LyricsViewUI = ({ track, artist, artists, isVisible, setVisible }: LyricsV
         }
     };
 
-    const handleRetrySearch = async () => {
-        if (!track) return;
-        if (LyricsService.isFetching()) {
-            Alert.alert(
-                t('actions.warning') || 'Atención',
-                t('lyrics.search_in_progress') || 'Ya hay una búsqueda de letras en curso en este momento.'
-            );
-            return;
-        }
-
-        try {
-            const lyrics = await LyricsService.fetchLyrics(track, true);
-            if (lyrics) {
-                Alert.alert(t('actions.success') || 'Éxito', t('lyrics.search_success') || 'Letras encontradas e importadas correctamente.');
-            } else {
-                Alert.alert(t('actions.error') || 'Error', t('lyrics.search_not_found') || 'No se encontraron letras para esta canción en internet.');
-            }
-        } catch (e) {
-            console.error('Error searching lyrics online:', e);
-            Alert.alert(t('actions.error') || 'Error', t('lyrics.search_error') || 'Ocurrió un error al buscar las letras.');
-        }
-    };
+    const handleRetrySearch = () => searchLyricsWithFeedback(track, t);
 
     const renderBodyContent = () => {
         if (isLoading) {
@@ -121,7 +101,7 @@ const LyricsViewUI = ({ track, artist, artists, isVisible, setVisible }: LyricsV
             return (
                 <View style={styles.emptyContainer}>
                     <Ionicons name="document-text-outline" size={64} color={colors.textSecondary} style={{ marginBottom: 16 }} />
-                    <Text style={styles.emptyText}>{t('audio_effects.lyrics_not_found') || 'No se encontraron letras'}</Text>
+                    <Text style={styles.emptyText}>{searchError ? getLyricsSearchErrorMessage(t, searchError) : t('audio_effects.lyrics_not_found')}</Text>
                     <TouchableOpacity
                         onPress={handleImportLRC}
                         style={styles.importButton}

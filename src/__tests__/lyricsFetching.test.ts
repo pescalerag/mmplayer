@@ -2,6 +2,10 @@ import { LyricsService, parseLRC } from '../services/LyricsService';
 import * as DocumentPicker from 'expo-document-picker';
 import * as FileSystem from 'expo-file-system/legacy';
 import { usePlayerStore } from '../store/usePlayerStore';
+import { LyricsApiError } from '../services/lyricsRequests';
+import { Alert } from 'react-native';
+import i18n from '../constants/i18n';
+import { searchLyricsWithFeedback } from '../components/player/lyricsSearchFeedback';
 
 jest.mock('expo-file-system/legacy', () => ({ readAsStringAsync: jest.fn() }));
 
@@ -63,26 +67,26 @@ it.each([
   expect(usePlayerStore.getState().setIsFetchingLyrics).toHaveBeenLastCalledWith(false);
 });
 
-it('prevents duplicate in-flight requests and resets loading after a missing response', async () => {
+it('shares a not-found response across in-flight callers and clears loading', async () => {
   let resolve!: (response: Response) => void;
   const fetch = jest.spyOn(globalThis, 'fetch').mockReturnValue(new Promise(done => { resolve = done; }));
   const model = track();
   const pending = LyricsService.fetchLyrics(model);
   for (let i = 0; i < 5; i++) await Promise.resolve();
   expect(LyricsService.isFetching()).toBe(true);
-  expect(await LyricsService.fetchLyrics(model)).toBeNull();
+  const concurrent = LyricsService.fetchLyrics(model);
   expect(fetch).toHaveBeenCalledTimes(1);
   resolve({ ok: false, status: 404 } as Response);
-  expect(await pending).toBeNull();
+  await expect(Promise.all([pending, concurrent])).resolves.toEqual([null, null]);
   expect(model.lyricsFetchFailed).toBe(true);
   expect(LyricsService.isFetching()).toBe(false);
 });
 
-it.each(['network', 'AbortError'])('resets loading after %s errors without marking lyrics as absent', async reason => {
+it.each(['network', 'AbortError'])('reports %s errors without marking lyrics as absent', async reason => {
   const model = track(); model.queryCollaborators.fetch.mockRejectedValueOnce(Error('Deleted artist'));
   const error = namedError(reason);
   jest.spyOn(globalThis, 'fetch').mockRejectedValueOnce(error);
-  expect(await LyricsService.fetchLyrics(model)).toBeNull();
+  await expect(LyricsService.fetchLyrics(model)).rejects.toMatchObject({ cause: error });
   expect(model.lyricsFetchFailed).toBe(false);
   expect(LyricsService.isFetching()).toBe(false);
 });
@@ -92,11 +96,44 @@ it('aborts a stalled request at the timeout and cleans up fetching state', async
     init!.signal!.addEventListener('abort', () => reject(namedError('AbortError')));
   }));
   const pending = LyricsService.fetchLyrics(track());
+  const failure = expect(pending).rejects.toBeInstanceOf(LyricsApiError);
   for (let i = 0; i < 5; i++) await Promise.resolve();
   expect(fetch).toHaveBeenCalled();
   await jest.advanceTimersByTimeAsync(10000);
-  expect(await pending).toBeNull();
+  await failure;
   expect(LyricsService.isFetching()).toBe(false);
+});
+
+it.each([429, 500, 503])('shares HTTP %i errors and allows a later retry', async status => {
+  const model = track();
+  const fetch = jest.spyOn(globalThis, 'fetch')
+    .mockResolvedValueOnce({ ok: false, status } as Response)
+    .mockResolvedValueOnce({ ok: true, json: async () => ({ plainLyrics: 'Recovered' }) } as Response);
+  const results = await Promise.allSettled([LyricsService.fetchLyrics(model), LyricsService.fetchLyrics(model)]);
+  expect(results).toEqual([
+    { status: 'rejected', reason: expect.objectContaining({ status }) },
+    { status: 'rejected', reason: expect.objectContaining({ status }) },
+  ]);
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(model.lyricsFetchFailed).toBe(false);
+  expect(model.update).not.toHaveBeenCalled();
+  await expect(LyricsService.fetchLyrics(model)).resolves.toBe('Recovered');
+});
+
+it.each([
+  [new Response(null, { status: 404 }), 'No lyrics found for this song online.'],
+  [new Response(null, { status: 503 }), 'The lyrics service returned an error (HTTP 503). Try again.'],
+  [new Response('null'), 'The lyrics service did not respond correctly. Try again.'],
+])('shows the matching message after a manual search', async (response, message) => {
+  jest.spyOn(globalThis, 'fetch').mockResolvedValueOnce(response);
+  await searchLyricsWithFeedback(track(), i18n.t);
+  expect(Alert.alert).toHaveBeenCalledWith('Error', message);
+});
+
+it('shows the unavailable message when the manual request gets no connection', async () => {
+  jest.spyOn(globalThis, 'fetch').mockRejectedValueOnce(new TypeError('Network request failed'));
+  await searchLyricsWithFeedback(track(), i18n.t);
+  expect(Alert.alert).toHaveBeenCalledWith('Error', 'The lyrics service did not respond correctly. Try again.');
 });
 
 it('imports custom lyrics, saves edits and suppresses fetching after deletion', async () => {

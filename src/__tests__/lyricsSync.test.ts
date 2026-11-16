@@ -20,7 +20,7 @@ it('fetches only current and two next songs, including IDs with hyphens', async 
 });
 it('skips cached, deleted and already fetching lyrics',async()=>{
   const rows=[track('cached'),track('deleted'),track('foreground')];rows[0].lyricsLRC='Cached';rows[1].lyricsFetchFailed=true;
-  foregroundLyricsRequests.add('foreground');
+  foregroundLyricsRequests.set('foreground', Promise.resolve(null));
   const fetch=jest.spyOn(globalThis,'fetch');await LyricsSyncService.prefetchForQueue(0,rows.map(t=>t.id));expect(fetch).not.toHaveBeenCalled();
   foregroundLyricsRequests.clear();
 });

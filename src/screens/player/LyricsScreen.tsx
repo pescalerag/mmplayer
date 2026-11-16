@@ -39,6 +39,7 @@ import Album from '../../database/models/Album';
 import Artist from '../../database/models/Artist';
 import Track from '../../database/models/Track';
 import { useSyncedLyrics } from '../../hooks/useSyncedLyrics';
+import { getLyricsSearchErrorMessage, searchLyricsWithFeedback } from '../../components/player/lyricsSearchFeedback';
 import { LyricsService } from '../../services/LyricsService';
 import { formatTrackTime } from '../../utils/time';
 import { useABRepeatStore } from '../../store/useABRepeatStore';
@@ -193,6 +194,7 @@ const useCoverColorGradients = (album: Album | null, defaultBg: string) => {
 
 interface LyricsContentProps {
     isLoading: boolean;
+    searchErrorMessage: string | null;
     lyricsText: string | null;
     isSynced: boolean;
     parsedLyrics: any[];
@@ -212,6 +214,7 @@ interface LyricsContentProps {
 
 const LyricsContent = ({
     isLoading,
+    searchErrorMessage,
     lyricsText,
     isSynced,
     parsedLyrics,
@@ -252,7 +255,7 @@ const LyricsContent = ({
         return (
             <View style={emptyContainerStyle}>
                 <Ionicons name="mic-off-outline" size={72} color={colors.textSecondary} style={{ marginBottom: 20 }} />
-                <Text style={styles.stateText}>{t('audio_effects.lyrics_not_found') || 'No se encontraron letras'}</Text>
+                <Text style={styles.stateText}>{searchErrorMessage ?? t('audio_effects.lyrics_not_found')}</Text>
                 <TouchableOpacity onPress={onImportLRC} style={styles.importButton} activeOpacity={0.8}>
                     <Ionicons name="cloud-upload-outline" size={18} color="#FFF" style={{ marginRight: 8 }} />
                     <Text style={styles.importButtonText}>{t('audio_effects.lyrics_import') || 'Importar archivo .LRC'}</Text>
@@ -404,7 +407,7 @@ const LyricsScreenUI = ({ track, album, artist, artists }: LyricsScreenUIProps) 
         }
     }, [isLocalCastActive, navigation]);
 
-    const { parsedLyrics, activeIndex, isLoading, isSynced, lyricsText } = useSyncedLyrics(track, position);
+    const { parsedLyrics, activeIndex, isLoading, isSynced, lyricsText, searchError } = useSyncedLyrics(track, position);
 
     const prevTrackIdRef = useRef<string | null>(track.id);
     const isInitialScrollRef = useRef(true);
@@ -457,28 +460,7 @@ const LyricsScreenUI = ({ track, album, artist, artists }: LyricsScreenUIProps) 
         }
     };
 
-    const handleRetrySearch = async () => {
-        if (!track) return;
-        if (LyricsService.isFetching()) {
-            Alert.alert(
-                t('actions.warning') || 'Atención',
-                t('lyrics.search_in_progress') || 'Ya hay una búsqueda de letras en curso en este momento.'
-            );
-            return;
-        }
-
-        try {
-            const lyrics = await LyricsService.fetchLyrics(track, true);
-            if (lyrics) {
-                Alert.alert(t('actions.success') || 'Éxito', t('lyrics.search_success') || 'Letras encontradas e importadas correctamente.');
-            } else {
-                Alert.alert(t('actions.error') || 'Error', t('lyrics.search_not_found') || 'No se encontraron letras para esta canción en internet.');
-            }
-        } catch (e) {
-            console.error('Error searching lyrics online:', e);
-            Alert.alert(t('actions.error') || 'Error', t('lyrics.search_error') || 'Ocurrió un error al buscar las letras.');
-        }
-    };
+    const handleRetrySearch = () => searchLyricsWithFeedback(track, t);
 
     const toggleShuffle = () => usePlayerStore.getState().toggleShuffle();
 
@@ -562,6 +544,7 @@ const LyricsScreenUI = ({ track, album, artist, artists }: LyricsScreenUIProps) 
             <View style={StyleSheet.absoluteFill}>
                 <LyricsContent
                     isLoading={isLoading}
+                    searchErrorMessage={searchError ? getLyricsSearchErrorMessage(t, searchError) : null}
                     lyricsText={lyricsText}
                     isSynced={isSynced}
                     parsedLyrics={parsedLyrics}

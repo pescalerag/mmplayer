@@ -1,8 +1,7 @@
-import { foregroundLyricsRequests } from "./lyricsRequests";
+import { foregroundLyricsRequests, LyricsApiError, persistLyricsLookup, requestLyrics } from './lyricsRequests';
 import { Q } from '@nozbe/watermelondb';
 import { database } from '../database';
 import Track from '../database/models/Track';
-import Artist from '../database/models/Artist';
 import { useLyricsSyncStore } from '../store/useLyricsSyncStore';
 
 const INITIAL_DELAY_MS = 200;
@@ -11,17 +10,6 @@ const RECOVERY_DECREMENT_MS = 100;
 const PREFETCH_LOOKAHEAD = 3;
 
 const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
-
-async function resolveArtistName(track: Track): Promise<string> {
-    try {
-        const collaborators = (await track.queryCollaborators.fetch()) as Artist[];
-        if (collaborators.length > 0) return collaborators[0].name;
-        const primary = await (track.artist as any).fetch?.();
-        return primary?.name ?? '';
-    } catch {
-        return '';
-    }
-}
 
 type FetchResult = 'ok' | 'not_found' | 'rate_limited' | 'network_error';
 const pending = new Map<string, Promise<FetchResult>>();
@@ -32,44 +20,15 @@ function fetchAndPersistLyrics(track: Track): Promise<FetchResult> {
     pending.set(track.id, request);
     return request;
 }
+
 async function fetchAndPersistLyricsOnce(track: Track): Promise<FetchResult> {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 10000);
     try {
-        const title = encodeURIComponent(track.title);
-        const artist = encodeURIComponent(await resolveArtistName(track));
-        const url = `https://lrclib.net/api/get?track_name=${title}&artist_name=${artist}`;
-
-        const response = await fetch(url, {
-            headers: { 'User-Agent': 'MMPlayer V3.0.0 (https://github.com/pescalerag/mmplayer)' },
-            signal: controller.signal
-        });
-
-        if (response.status === 429) return 'rate_limited';
-
-        if (response.ok) {
-            const data = await response.json();
-            const foundLyrics: string | null = data.syncedLyrics || data.plainLyrics || null;
-            await database.write(async () => {
-                if (track.lyricsLRC || track.lyricsFetchFailed) return;
-                await track.update(t => {
-                    if (foundLyrics) t.lyricsLRC = foundLyrics;
-                    else t.lyricsFetchFailed = true;
-                });
-            });
-            return foundLyrics ? 'ok' : 'not_found';
-        }
-
-        if (response.status !== 404) return 'network_error';
-        await database.write(async () => {
-            if (track.lyricsLRC || track.lyricsFetchFailed) return;
-            await track.update(t => { t.lyricsFetchFailed = true; });
-        });
-        return 'not_found';
-
-    } catch {
-        return 'network_error';
-    } finally { clearTimeout(timeout); }
+        const lyrics = await requestLyrics(track);
+        await persistLyricsLookup(track, lyrics, true);
+        return lyrics ? 'ok' : 'not_found';
+    } catch (error) {
+        return error instanceof LyricsApiError && error.status === 429 ? 'rate_limited' : 'network_error';
+    }
 }
 
 export const LyricsSyncService = {

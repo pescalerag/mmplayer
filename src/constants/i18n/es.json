@@ -1550,6 +1550,8 @@
     "read_error": "No se pudo leer el archivo de letras.",
     "save_error": "No se pudieron guardar los cambios.",
     "search_error": "Ocurrió un error al buscar las letras.",
+    "search_api_unavailable": "El servicio de letras no respondió correctamente. Inténtalo de nuevo.",
+    "search_api_http_error": "El servicio de letras devolvió un error (HTTP {{status}}). Inténtalo de nuevo.",
     "delete_error": "No se pudieron eliminar las letras.",
     "share_lyrics": "Compartir letras",
     "share_lyrics_title": "Compartir letras",

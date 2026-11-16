@@ -1550,6 +1550,8 @@
     "read_error": "Could not read lyrics file.",
     "save_error": "Could not save changes.",
     "search_error": "An error occurred while searching for lyrics.",
+    "search_api_unavailable": "The lyrics service did not respond correctly. Try again.",
+    "search_api_http_error": "The lyrics service returned an error (HTTP {{status}}). Try again.",
     "delete_error": "Could not delete lyrics.",
     "share_lyrics": "Share lyrics",
     "share_lyrics_title": "Share Lyrics",
