@@ -40,10 +40,14 @@ export function AlbumFilterControls({ onApply, draft: controlled, setDraft: upda
       {slider('minRating')}
       <Text style={{ color: colors.textSecondary, fontFamily: fonts.regular }}>{t('album_filters.rating_hint')}</Text>
     </FilterDisclosure>
-    <View style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 16, gap: 12 }}>
-      <Text style={{ flex: 1, color: colors.text, fontFamily: fonts.regular }}>{t('album_filters.withoutCover')}</Text>
-      <Switch value={draft.withoutCover} accessibilityLabel={t('album_filters.withoutCover')} onValueChange={withoutCover => setDraft(previous => ({ ...previous, withoutCover }))} trackColor={{ false: colors.cardBackground, true: colors.accent }} thumbColor={draft.withoutCover ? '#FFFFFF' : '#888888'} />
-    </View>
+    {(['withoutCover', 'hideFullyRated'] as const).map(key => {
+      const label = t(`album_filters.${key}`);
+      return <View key={key} style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 16, gap: 12 }}>
+        <Text style={{ flex: 1, color: colors.text, fontFamily: fonts.regular }}>{label}</Text>
+        <Switch value={draft[key]} accessibilityLabel={label} onValueChange={value => setDraft(previous => ({ ...previous, [key]: value }))}
+          trackColor={{ false: colors.cardBackground, true: colors.accent }} thumbColor={draft[key] ? '#FFFFFF' : '#888888'} />
+      </View>;
+    })}
     {error && <Text accessibilityRole="alert" style={{ color: colors.accent }}>{t('album_filters.invalid')}</Text>}
     {!hideActions && <View style={{ flexDirection: 'row', gap: 12, paddingVertical: 12 }}>
       <TouchableOpacity style={{ flex: 1, padding: 14, alignItems: 'center' }} onPress={() => { setDraft(createAlbumFilterDraft(EMPTY_ALBUM_FILTERS)); setError(false); }}><Text style={{ color: colors.text }}>{t('album_filters.reset')}</Text></TouchableOpacity>

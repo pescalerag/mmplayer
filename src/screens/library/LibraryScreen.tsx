@@ -273,18 +273,19 @@ const AlbumList = ({ albums, albumTrackStats, albumFilters, bottomOffset, topOff
     const cascade = useCascadeEntry();
 
     const ratingOrder = sortOption === 'rating_desc' || sortOption === 'rating_asc';
-    const ranking = useAlbumRanking(ratingOrder);
+    const needsRanking = ratingOrder || albumFilters.hideFullyRated;
+    const ranking = useAlbumRanking(needsRanking);
     const ranked = React.useMemo(() => {
         if (sortOption !== 'rating_desc' && sortOption !== 'rating_asc') return [];
         return sortAlbumRatings(ranking.data, sortOption, true);
     }, [ranking.data, sortOption]);
-    const ratingById = React.useMemo(() => new Map(ranked.map(item => [item.album.id, item])), [ranked]);
+    const ratingById = React.useMemo(() => new Map(ranking.data.map(item => [item.album.id, item])), [ranking.data]);
     const sortedAlbums = React.useMemo(() => {
         const ordered = ratingOrder ? ranked.map(item => item.album) : sortLibraryAlbums(albums, sortOption ?? 'name_asc');
-        return ordered.filter(album => matchesAlbumFilters(album, albumTrackStats, albumFilters));
-    }, [albums, sortOption, ratingOrder, ranked, albumTrackStats, albumFilters]);
+        return ordered.filter(album => matchesAlbumFilters(album, albumTrackStats, albumFilters, ratingById.get(album.id)));
+    }, [albums, sortOption, ratingOrder, ranked, albumTrackStats, albumFilters, ratingById]);
 
-    if (ratingOrder && (ranking.loading || ranking.error)) {
+    if (needsRanking && (ranking.loading || ranking.error)) {
         return <RankingLoadState error={ranking.error} onRetry={ranking.retry} topOffset={topOffset} />;
     }
     return (
@@ -301,7 +302,7 @@ const AlbumList = ({ albums, albumTrackStats, albumFilters, bottomOffset, topOff
                         entering={target === 'Cell' ? cascade.row(index, numColumns) : undefined}
                         style={{ minHeight: cardWidth + 45, width: '100%', alignItems }}
                     >
-                        <EnhancedAlbumCard album={item} rating={ratingById.get(item.id)} />
+                        <EnhancedAlbumCard album={item} rating={ratingOrder ? ratingById.get(item.id) : undefined} />
                     </Animated.View>
                 );
             }}

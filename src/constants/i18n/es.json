@@ -1656,6 +1656,7 @@
     "maxDuration": "Duración máxima (min)",
     "minRating": "Valoración mínima (0–5)",
     "withoutCover": "Solo álbumes sin carátula",
+    "hideFullyRated": "Ocultar álbumes con todas las canciones valoradas",
     "rating_hint": "La valoración es la media de las canciones valoradas. Los álbumes sin valoraciones quedan fuera al aplicar este filtro.",
     "unlimited": "Sin límite",
     "hint": "Los límites se incluyen. Los álbumes sin año no aparecen al filtrar por año. Los álbumes fijados siguen apareciendo primero si cumplen los filtros.",

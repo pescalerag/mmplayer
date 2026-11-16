@@ -43,15 +43,17 @@ describe('album filter form', () => {
     expect(apply).toHaveBeenCalledWith({ ...EMPTY_ALBUM_FILTERS, minTracks: 4, maxTracks: 12, minYear: 1990, maxYear: null });
   });
 
-  it('submits duration, rating and missing artwork together and resets the switch', () => {
+  it('submits duration, rating and both switches together and resets them', () => {
     render().filter(node => node.type === NumericFilterSlider)[4].props.onChange(30);
     render().filter(node => node.type === NumericFilterSlider)[5].props.onChange(60);
     render().filter(node => node.type === NumericFilterSlider)[6].props.onChange(4.5);
-    render().find(node => node.type === 'Switch').props.onValueChange(true);
+    const switches = render().filter(node => node.type === 'Switch');
+    expect(switches.map(node => node.props.accessibilityLabel)).toEqual(['album_filters.withoutCover', 'album_filters.hideFullyRated']);
+    switches.forEach(node => node.props.onValueChange(true));
     render().filter(node => node.type === 'Button')[1].props.onPress();
-    expect(apply).toHaveBeenCalledWith({ ...EMPTY_ALBUM_FILTERS, minDuration: 30, maxDuration: 60, minRating: 4.5, withoutCover: true });
+    expect(apply).toHaveBeenCalledWith({ ...EMPTY_ALBUM_FILTERS, minDuration: 30, maxDuration: 60, minRating: 4.5, withoutCover: true, hideFullyRated: true });
     render().filter(node => node.type === 'Button')[0].props.onPress();
-    expect(render().find(node => node.type === 'Switch').props.value).toBe(false);
+    expect(render().filter(node => node.type === 'Switch').map(node => node.props.value)).toEqual([false, false]);
   });
 
   it('keeps slider bounds ordered and clears all limits', () => {

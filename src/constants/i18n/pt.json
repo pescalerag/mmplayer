@@ -1656,6 +1656,7 @@
     "maxDuration": "Duração máxima (min)",
     "minRating": "Avaliação mínima (0–5)",
     "withoutCover": "Apenas álbuns sem capa",
+    "hideFullyRated": "Ocultar álbuns com todas as músicas avaliadas",
     "rating_hint": "A avaliação é a média das músicas avaliadas. Os álbuns sem avaliações ficam de fora ao aplicar este filtro.",
     "unlimited": "Sem limite",
     "hint": "Os limites estão incluídos. Os álbuns sem ano ficam ocultos ao filtrar por ano. Os álbuns fixados continuam primeiro se corresponderem aos filtros.",

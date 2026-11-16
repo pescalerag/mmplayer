@@ -1656,6 +1656,7 @@
     "maxDuration": "Maximum duration (min)",
     "minRating": "Minimum rating (0–5)",
     "withoutCover": "Only albums without artwork",
+    "hideFullyRated": "Hide albums with all songs rated",
     "rating_hint": "The rating is the average of rated songs. Unrated albums are excluded when this filter is applied.",
     "unlimited": "No limit",
     "hint": "Bounds are inclusive. Albums without a year are hidden when filtering by year. Pinned albums stay first if they match the filters.",
