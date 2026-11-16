@@ -417,6 +417,18 @@ window.__runSheetAudit = async () => {
     'notification-settings': {}, 'queue-destination': { tracks: [track] }, 'queue': {}, 'local-cast': {},
   };
   window.__sheetAuditDriver = { models, specs, open, click, state, buttons, label, setInput, results };
+  await test('v31-controls', 'La cola muestra iconos y contadores en sus pestañas', async () => {
+    await open('queue');
+    const upcoming = document.querySelector('[data-testid="queue-tab-upcoming"]');
+    const recent = document.querySelector('[data-testid="queue-tab-recent"]');
+    for (const tab of [upcoming, recent]) {
+      assert(tab && /^\d*$/.test(clean(tab.textContent)), 'La pestaña muestra una etiqueta además del contador');
+      assert(tab.getAttribute('aria-label'), 'La pestaña pierde su nombre accesible');
+    }
+    assert(upcoming.getBoundingClientRect().right <= recent.getBoundingClientRect().left + 1, 'Las pestañas se superponen');
+    recent.click();
+    await until(() => recent.getAttribute('aria-selected') === 'true', 'No se puede abrir Anterior');
+  });
   await test('library-navigation', 'Recientes abre la carpeta tras reproducir o mezclar', async () => {
     const { recentMedia } = usePlayerStore.getState();
     const folderPath = specs['folder-menu'].folderPath;

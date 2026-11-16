@@ -43,8 +43,8 @@ import { QueueActionsService, QueueRemoval } from '../../services/QueueActionsSe
 import { useCastStore } from '../../store/useCastStore';
 import { LocalCastService } from '../../services/LocalCastService';
 
-const { height, width } = Dimensions.get('window');
-const TAB_WIDTH = (width - 48 - 110) / 2;
+const { height } = Dimensions.get('window');
+const TAB_BAR_INSET = 4;
 const ITEM_ROW_HEIGHT = 72; // Altura fija para optimizar getItemLayout
 
 type ActiveTab = 'queue' | 'recent';
@@ -55,7 +55,7 @@ let undoDeletionTimeout: ReturnType<typeof setTimeout> | null = null;
 export default function QueueSheet({ embedded = false, visible, onClose }: { embedded?: boolean; visible?: boolean; onClose?: () => void } = {}) {
     const panel = useScreenDimensions();
     const sheetHeight = embedded ? panel.height : height;
-    const tabWidth = embedded ? Math.max(0, (panel.width - 48 - 110) / 2) : TAB_WIDTH;
+    const [tabWidth, setTabWidth] = useState(0);
     const { colors } = useAppTheme();
     const styles = getQueueStyles(colors);
     const { t } = useTranslation();
@@ -193,7 +193,7 @@ export default function QueueSheet({ embedded = false, visible, onClose }: { emb
     const switchTab = (tab: ActiveTab) => {
         setActiveTab(tab);
         Animated.spring(tabIndicatorAnim, {
-            toValue: tab === 'queue' ? 0 : tabWidth,
+            toValue: tab === 'queue' ? 0 : 1,
             tension: 60,
             friction: 10,
             useNativeDriver: true,
@@ -356,54 +356,56 @@ export default function QueueSheet({ embedded = false, visible, onClose }: { emb
                 </GestureDetector>}
 
                 <View style={{ flexDirection: 'row', alignItems: 'center', marginHorizontal: 24 }}>
-                    <View style={[styles.tabBar, { flex: 1, marginHorizontal: 0, marginBottom: 0 }]}>
+                    <View
+                        style={styles.tabBar}
+                        onLayout={({ nativeEvent: { layout } }) => setTabWidth(Math.max(0, (layout.width - 2 * TAB_BAR_INSET) / 2))}
+                    >
                         <Animated.View
+                            pointerEvents="none"
                             style={[
                                 styles.tabIndicator,
-                                { transform: [{ translateX: embedded ? (activeTab === 'queue' ? 0 : tabWidth) : tabIndicatorAnim }], width: tabWidth }
+                                { transform: [{ translateX: embedded ? (activeTab === 'queue' ? 0 : tabWidth) : tabIndicatorAnim.interpolate({ inputRange: [0, 1], outputRange: [0, tabWidth] }) }], width: tabWidth }
                             ]}
                         />
 
                         <TouchableOpacity
                             testID="queue-tab-upcoming"
-                            style={[styles.tabButton, { width: tabWidth }]}
+                            style={styles.tabButton}
                             onPress={() => switchTab('queue')}
                             activeOpacity={0.8}
+                            accessibilityRole="tab"
+                            accessibilityLabel={`${t('queue.title')}, ${totalUpcomingCount}`}
+                            aria-selected={activeTab === 'queue'}
                         >
                             <Ionicons
                                 name="list"
                                 size={15}
                                 color={activeTab === 'queue' ? colors.tint : colors.disabled}
-                                style={{ marginRight: 6 }}
                             />
-                            <Text style={[styles.tabLabel, activeTab === 'queue' && styles.tabLabelActive]}>
-                                {t('queue.title')}
-                            </Text>
                             {totalUpcomingCount > 0 && (
-                                <View style={[styles.badge, activeTab === 'queue' && styles.badgeActive]}>
-                                    <Text style={styles.badgeText}>{totalUpcomingCount}</Text>
+                                <View style={styles.badge}>
+                                    <Text style={styles.badgeText} numberOfLines={1}>{totalUpcomingCount}</Text>
                                 </View>
                             )}
                         </TouchableOpacity>
 
                         <TouchableOpacity
                             testID="queue-tab-recent"
-                            style={[styles.tabButton, { width: tabWidth }]}
+                            style={styles.tabButton}
                             onPress={() => switchTab('recent')}
                             activeOpacity={0.8}
+                            accessibilityRole="tab"
+                            accessibilityLabel={`${t('queue.history_tab')}, ${recentTracks.length}`}
+                            aria-selected={activeTab === 'recent'}
                         >
                             <Ionicons
                                 name="time-outline"
                                 size={15}
                                 color={activeTab === 'recent' ? colors.tint : colors.disabled}
-                                style={{ marginRight: 6 }}
                             />
-                            <Text style={[styles.tabLabel, activeTab === 'recent' && styles.tabLabelActive]}>
-                                {t('queue.history_tab')}
-                            </Text>
                             {recentTracks.length > 0 && (
-                                <View style={[styles.badge, activeTab === 'recent' && styles.badgeActive]}>
-                                    <Text style={styles.badgeText}>{recentTracks.length}</Text>
+                                <View style={styles.badge}>
+                                    <Text style={styles.badgeText} numberOfLines={1}>{recentTracks.length}</Text>
                                 </View>
                             )}
                         </TouchableOpacity>
@@ -877,48 +879,39 @@ const createQueueStyles = (colors: QueueColors) => StyleSheet.create({
         alignSelf: 'center',
     },
     tabBar: {
+        flex: 1,
+        minWidth: 0,
         flexDirection: 'row',
-        marginHorizontal: 24,
         backgroundColor: colors.cardBackground,
         borderRadius: 14,
-        padding: 4,
-        marginBottom: 16,
+        padding: TAB_BAR_INSET,
         position: 'relative',
         overflow: 'hidden',
     },
     tabIndicator: {
         position: 'absolute',
-        top: 4,
-        left: 4,
-        bottom: 4,
+        top: TAB_BAR_INSET,
+        left: TAB_BAR_INSET,
+        bottom: TAB_BAR_INSET,
         backgroundColor: colors.disabled,
         borderRadius: 10,
     },
     tabButton: {
+        flex: 1,
+        minWidth: 0,
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'center',
+        gap: 6,
         paddingVertical: 10,
         zIndex: 1,
-    },
-    tabLabel: {
-        color: colors.disabled,
-        fontSize: 14,
-        fontFamily: 'Montserrat',
-        fontWeight: '700',
-    },
-    tabLabelActive: {
-        color: colors.tint,
     },
     badge: {
         backgroundColor: colors.disabled,
         borderRadius: 8,
         paddingHorizontal: 6,
         paddingVertical: 2,
-        marginLeft: 6,
-    },
-    badgeActive: {
-        backgroundColor: colors.disabled,
+        flexShrink: 1,
     },
     badgeText: {
         color: colors.textSecondary,
