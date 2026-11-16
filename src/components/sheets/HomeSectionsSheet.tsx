@@ -5,6 +5,7 @@ import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   Dimensions,
+  Platform,
   StyleSheet,
   Switch,
   Text,
@@ -171,7 +172,7 @@ export default function HomeSectionsSheet() {
         {t('settings.drag_to_reorder_home_sections') || 'Orden de las secciones (Mantén presionado para mover)'}
       </Text>
 
-      <GestureHandlerRootView style={{ height: listHeight }}>
+      <GestureHandlerRootView style={{ height: listHeight, flexShrink: 1 }}>
         <DraggableFlatList
           data={data}
           onDragEnd={onDragEnd}
@@ -182,7 +183,7 @@ export default function HomeSectionsSheet() {
         />
       </GestureHandlerRootView>
 
-      <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 12) }]}>
+      <View style={[styles.footer, Platform.OS !== 'android' && { paddingBottom: Math.max(insets.bottom, 12) }]}>
         <TouchableOpacity
           style={[styles.confirmButton, { backgroundColor: colors.accent }]}
           onPress={handleDone}
@@ -200,6 +201,7 @@ export default function HomeSectionsSheet() {
 const styles = StyleSheet.create({
   container: {
     width: '100%',
+    flexShrink: 1,
   },
   header: {
     paddingBottom: 16,

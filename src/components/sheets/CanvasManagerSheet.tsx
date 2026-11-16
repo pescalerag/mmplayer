@@ -527,6 +527,7 @@ const getStyles = (colors: any, fonts: any, layout: any) =>
     },
     listContainer: {
       width: '100%',
+      flexShrink: 1,
       overflow: 'hidden',
     },
   });

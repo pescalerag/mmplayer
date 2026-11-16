@@ -13,6 +13,7 @@ import {
     ActivityIndicator,
     BackHandler,
     Dimensions,
+    Platform,
     StyleSheet,
     Switch,
     Text,
@@ -35,7 +36,7 @@ import { useToastStore } from '../../store/useToastStore';
 import { useAppTheme } from '../../hooks/useAppTheme';
 import { usePlayerStore } from '../../store/usePlayerStore';
 import { openPlaylistSelector, useUIStore } from '../../store/useUIStore';
-import { Layout } from '../../theme/theme';
+import { Layout, Spacing } from '../../theme/theme';
 import { refreshQueueSnapshot, subscribeToQueueSnapshot, useQueueSnapshotStore } from '../../store/useQueueSnapshotStore';
 import { useScreenDimensions } from '../../hooks/useScreenWidth';
 import { QueueActionsService, QueueRemoval } from '../../services/QueueActionsService';
@@ -63,6 +64,7 @@ export default function QueueSheet({ embedded = false, visible, onClose }: { emb
     const closeQueue = onClose ?? closeSheet;
     const isVisible = visible ?? activeSheet === 'queue';
     const insets = useSafeAreaInsets();
+    const footerPadding = Platform.OS === 'android' ? insets.bottom + Spacing.md : Math.max(insets.bottom, 10);
     const activeQueueId = useMultipleQueuesStore(state => state.activeId);
     const userQueueSize = usePlayerStore(state => state.userQueueSize);
     const shuffleOnQueueEnd = useMultipleQueuesStore(selectShuffleOnQueueEnd);
@@ -467,7 +469,7 @@ export default function QueueSheet({ embedded = false, visible, onClose }: { emb
                                 showsVerticalScrollIndicator={false}
                             />
                         </GestureHandlerRootView>
-                        <View style={[styles.bottomFooterContainer, { paddingBottom: Math.max(insets.bottom, 10), backgroundColor: colors.background, zIndex: 5, elevation: 5 }]}>
+                        <View style={[styles.bottomFooterContainer, { paddingBottom: footerPadding, backgroundColor: colors.background, zIndex: 5, elevation: 5 }]}>
                             <View style={[styles.separator, { marginTop: 6, marginBottom: 6 }]} />
                             <View style={styles.shuffleOnEndRow}>
                                 <View style={styles.shuffleOnEndLeft}>

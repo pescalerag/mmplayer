@@ -5,6 +5,7 @@ import { Ionicons } from "@expo/vector-icons";
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import {
+  Platform,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -142,7 +143,9 @@ export default function SortModalSheet() {
           <Text style={{ color: colors.onAccent, fontFamily: fonts.bold }}>{t('album_filters.apply')}</Text>
         </TouchableOpacity>
       </View>
-      <View style={{ height: insets.bottom + 16, flexShrink: 0, backgroundColor: colors.sheetBackground, marginHorizontal: -24 }} />
+      {Platform.OS !== 'android' && (
+        <View style={{ height: insets.bottom + 16, flexShrink: 0, backgroundColor: colors.sheetBackground, marginHorizontal: -24 }} />
+      )}
     </View>
   );
 }

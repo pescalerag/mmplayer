@@ -201,6 +201,7 @@ export default function AdvancedTagSearchSheet() {
 const getStyles = (colors: any, fonts: any, layout: any, radii: any) => StyleSheet.create({
   container: {
     width: '100%',
+    flexShrink: 1,
     maxHeight: 550,
   },
   header: {

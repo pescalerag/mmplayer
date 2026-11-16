@@ -312,6 +312,7 @@ export default function PlaylistSelectorModal() {
 const getStyles = (colors: any, fonts: any, layout: any) => StyleSheet.create({
   container: {
     width: '100%',
+    flexShrink: 1,
   },
   header: {
     marginBottom: 20,

@@ -71,7 +71,7 @@ export default function LibraryTabsOrderSheet() {
         {t('settings.drag_to_reorder_library_tabs') || 'Orden de las pestañas (Mantén presionado para mover)'}
       </Text>
 
-      <GestureHandlerRootView style={{ height: 350 }}>
+      <GestureHandlerRootView style={{ height: 350, flexShrink: 1 }}>
         <DraggableFlatList
           data={data}
           onDragEnd={onDragEnd}
@@ -107,6 +107,7 @@ export default function LibraryTabsOrderSheet() {
 const styles = StyleSheet.create({
   container: {
     width: '100%',
+    flexShrink: 1,
   },
   header: {
     paddingBottom: 20,
