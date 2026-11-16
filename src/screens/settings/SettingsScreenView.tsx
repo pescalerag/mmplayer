@@ -6,6 +6,7 @@ import Constants from 'expo-constants';
 import { useTranslation } from 'react-i18next';
 import { Linking, Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useAppTheme } from '../../hooks/useAppTheme';
+import { openLibraryTab } from '../../navigation/tabNavigation';
 export interface SettingsViewProps {
     readonly actions: { exportDatabase: (format?: 'zip') => void; importDatabase: (format?: 'zip') => void; importMusicZip: () => void };
     readonly showSupport?: boolean;
@@ -37,29 +38,24 @@ export function SettingsScreenView({ tracksCount, albumsCount, artistsCount, act
                 >
                     {extraContent}
                     {/* --- SECCIÓN DE ESTADÍSTICAS --- */}
-                    <TouchableOpacity
-                        style={styles.statsCard}
-                        onPress={() => navigation.navigate('Biblioteca')}
-                        activeOpacity={0.7}
-                    >
+                    <View style={styles.statsCard}>
                         <Text style={styles.sectionTitle}>{t('settings.library_status')}</Text>
                         <View style={styles.statsRow}>
-                            <View style={styles.statItem}>
-                                <Text style={[styles.statValue, { color: colors.accent }]}>{tracksCount ?? '…'}</Text>
-                                <Text style={styles.statLabel}>{t('library.songs')}</Text>
-                            </View>
-                            <View style={styles.divider} />
-                            <View style={styles.statItem}>
-                                <Text style={[styles.statValue, { color: colors.accent }]}>{albumsCount ?? '…'}</Text>
-                                <Text style={styles.statLabel}>{t('library.albums')}</Text>
-                            </View>
-                            <View style={styles.divider} />
-                            <View style={styles.statItem}>
-                                <Text style={[styles.statValue, { color: colors.accent }]}>{artistsCount ?? '…'}</Text>
-                                <Text style={styles.statLabel}>{t('library.artists')}</Text>
-                            </View>
+                            {([
+                                { tab: 'tracks', count: tracksCount, label: 'library.songs' },
+                                { tab: 'albums', count: albumsCount, label: 'library.albums' },
+                                { tab: 'artists', count: artistsCount, label: 'library.artists' },
+                            ] as const).map(({ tab, count, label }, index) => (
+                                <React.Fragment key={tab}>
+                                    {index > 0 && <View style={styles.divider} />}
+                                    <TouchableOpacity style={styles.statItem} accessibilityRole="button" onPress={() => openLibraryTab(navigation, tab)}>
+                                        <Text style={[styles.statValue, { color: colors.accent }]}>{count ?? '…'}</Text>
+                                        <Text style={styles.statLabel}>{t(label)}</Text>
+                                    </TouchableOpacity>
+                                </React.Fragment>
+                            ))}
                         </View>
-                    </TouchableOpacity>
+                    </View>
 
                     {/* --- MENÚ DE OPCIONES DE CONFIGURACIÓN --- */}
                     <View style={styles.sectionCard}>

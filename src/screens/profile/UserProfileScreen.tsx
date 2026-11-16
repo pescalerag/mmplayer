@@ -39,6 +39,7 @@ import { Layout } from '../../theme/theme';
 import { database } from '../../database';
 import Playlist from '../../database/models/Playlist';
 import Track from '../../database/models/Track';
+import { openLibraryTab } from '../../navigation/tabNavigation';
 
 const { width } = Dimensions.get('window');
 
@@ -265,37 +266,28 @@ function UserProfileScreenBase({
 
                 {/* --- 1. CONTADOR DE BIBLIOTECA (VISUAL) --- */}
                 <ProfileSection index={0} style={styles.sectionWrapper} ready={tracksCount !== null && albumsCount !== null && artistsCount !== null && playlistsCount !== null}>
-                    <TouchableOpacity
-                        style={styles.statsCard}
-                        onPress={() => navigation.navigate('Biblioteca')}
-                        activeOpacity={0.7}
-                    >
-                        <View style={styles.cardHeaderRow}>
+                    <View style={styles.statsCard}>
+                        <TouchableOpacity style={styles.cardHeaderRow} onPress={() => navigation.navigate('Biblioteca')} accessibilityRole="button" activeOpacity={0.7}>
                             <Text style={styles.statsCardTitle}>{t('profile.library_overview') || 'Estado de tu biblioteca'}</Text>
                             <Ionicons name="chevron-forward" size={16} color={colors.textSecondary} />
-                        </View>
+                        </TouchableOpacity>
                         <View style={styles.statsRow}>
-                            <View style={styles.statItem}>
-                                <Text style={styles.statValue}>{tracksCount ?? ' '}</Text>
-                                <Text style={styles.statLabel}>{t('library.songs')}</Text>
-                            </View>
-                            <View style={styles.divider} />
-                            <View style={styles.statItem}>
-                                <Text style={styles.statValue}>{albumsCount ?? ' '}</Text>
-                                <Text style={styles.statLabel}>{t('library.albums')}</Text>
-                            </View>
-                            <View style={styles.divider} />
-                            <View style={styles.statItem}>
-                                <Text style={styles.statValue}>{artistsCount ?? ' '}</Text>
-                                <Text style={styles.statLabel}>{t('library.artists')}</Text>
-                            </View>
-                            <View style={styles.divider} />
-                            <View style={styles.statItem}>
-                                <Text style={styles.statValue}>{playlistsCount === null ? ' ' : playlistsCount + 1}</Text>
-                                <Text style={styles.statLabel}>{t('library.playlists')}</Text>
-                            </View>
+                            {([
+                                { tab: 'tracks', count: tracksCount, label: 'library.songs' },
+                                { tab: 'albums', count: albumsCount, label: 'library.albums' },
+                                { tab: 'artists', count: artistsCount, label: 'library.artists' },
+                                { tab: 'playlists', count: playlistsCount === null ? null : playlistsCount + 1, label: 'library.playlists' },
+                            ] as const).map(({ tab, count, label }, index) => (
+                                <React.Fragment key={tab}>
+                                    {index > 0 && <View style={styles.divider} />}
+                                    <TouchableOpacity style={styles.statItem} accessibilityRole="button" onPress={() => openLibraryTab(navigation, tab)}>
+                                        <Text style={styles.statValue}>{count ?? ' '}</Text>
+                                        <Text style={styles.statLabel}>{t(label)}</Text>
+                                    </TouchableOpacity>
+                                </React.Fragment>
+                            ))}
                         </View>
-                    </TouchableOpacity>
+                    </View>
                 </ProfileSection>
 
                 {/* --- 2. ARTISTAS FAVORITOS (MÁS ESCUCHADOS TOTAL) --- */}

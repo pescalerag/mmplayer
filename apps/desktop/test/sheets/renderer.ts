@@ -443,7 +443,7 @@ window.__runSheetAudit = async () => {
       await usePlayerStore.getState().saveRecentsState();
     }
   });
-  await test('library-navigation', 'Ver todos abre Álbumes en Biblioteca', async () => {
+  await test('library-navigation', 'Ver todos y los contadores abren su pestaña de Biblioteca', async () => {
     const { libraryTabsOrder, homeSectionsVisibility } = useSettingsStore.getState();
     const { albumSort } = useLibraryStore.getState();
     const { rating } = track;
@@ -462,6 +462,18 @@ window.__runSheetAudit = async () => {
 
       document.querySelector('[data-testid="library-tab-folders"]').click();
       await until(() => selected('folders'), 'El acceso directo impide cambiar de pestaña manualmente');
+      for (const page of ['UserProfile', 'Settings']) {
+        const tabs = [['tracks', 'songs'], ['albums', 'albums'], ['artists', 'artists']];
+        if (page === 'UserProfile') tabs.push(['playlists', 'playlists']);
+        for (const [tab, key] of tabs) {
+          navigationRef.navigate(page);
+          await until(() => screen(page), 'No abre ' + page);
+          const counter = () => buttons(screen(page)).find(el => el.children.length === 2 && clean(el.lastElementChild.textContent) === i18n.t('library.' + key));
+          await until(counter, 'No aparece el contador ' + key + ' en ' + page);
+          counter().click();
+          await until(() => selected(tab), 'No selecciona ' + tab + ' desde ' + page);
+        }
+      }
     } finally {
       useSettingsStore.setState({ libraryTabsOrder, homeSectionsVisibility });
       useLibraryStore.getState().setAlbumSort(albumSort);
