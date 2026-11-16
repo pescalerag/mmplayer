@@ -28,6 +28,7 @@ import { useSleepTimerStore } from '../../src/renderer/ports/sleepTimer';
 import { useSettingsStore } from '../../../../src/store/useSettingsStore';
 import { useLibraryStore } from '../../../../src/store/useLibraryStore';
 import i18n from '../../../../src/constants/i18n';
+import { getSafeFileName } from '../../../../src/utils/safeDecode';
 import { useMultiSelectStore } from '../../../../src/store/useMultiSelectStore';
 import { useTagFormStore } from '../../../../src/store/useTagFormStore';
 import { useColorPickerModalStore } from '../../../../src/store/useColorPickerModalStore';
@@ -416,6 +417,32 @@ window.__runSheetAudit = async () => {
     'notification-settings': {}, 'queue-destination': { tracks: [track] }, 'queue': {}, 'local-cast': {},
   };
   window.__sheetAuditDriver = { models, specs, open, click, state, buttons, label, setInput, results };
+  await test('library-navigation', 'Recientes abre la carpeta tras reproducir o mezclar', async () => {
+    const { recentMedia } = usePlayerStore.getState();
+    const folderPath = specs['folder-menu'].folderPath;
+    const folderName = getSafeFileName(folderPath);
+    const folder = () => document.querySelector('[data-testid="mobile-screen-FolderDetail"]');
+    try {
+      for (const action of ['actions.play', 'actions.shuffle']) {
+        usePlayerStore.setState({ recentMedia: [] });
+        await reset();
+        navigationRef.navigate('FolderDetail', { folderPath, folderName });
+        const button = () => folder() && buttons(folder()).find(el => [i18n.t(action), action === 'actions.play' && i18n.t('actions.pause')].includes(label(el)));
+        await until(button, 'No aparece el botón de reproducción de la carpeta');
+        button().click();
+        await until(() => usePlayerStore.getState().recentMedia.some(item => item.type === 'folder' && item.id === folderPath), 'No guarda la ruta completa en Recientes');
+        await reset();
+        const recent = () => [...document.querySelectorAll('[data-testid="home-recent-media-card"]')]
+          .find(card => card.textContent.includes(folderName));
+        await until(recent, 'No aparece la carpeta reciente');
+        recent().click();
+        await until(() => folder()?.textContent.includes(folderName), 'Recientes no abre el detalle de la carpeta');
+      }
+    } finally {
+      usePlayerStore.setState({ recentMedia });
+      await usePlayerStore.getState().saveRecentsState();
+    }
+  });
   await test('library-navigation', 'Ver todos abre Álbumes en Biblioteca', async () => {
     const { libraryTabsOrder, homeSectionsVisibility } = useSettingsStore.getState();
     const { albumSort } = useLibraryStore.getState();

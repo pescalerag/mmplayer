@@ -202,11 +202,11 @@ const FolderHeader = memo(function FolderHeader({
                     <>
                         {tracks && tracks.length > 0 && (
                             <>
-                                <TouchableOpacity style={styles.shuffleFab} onPress={handleShufflePress}>
+                                <TouchableOpacity style={styles.shuffleFab} onPress={handleShufflePress} accessibilityRole="button" accessibilityLabel={t('actions.shuffle')}>
                                     <Ionicons name="shuffle" size={22} color="#FFFFFF" />
                                 </TouchableOpacity>
 
-                                <TouchableOpacity style={[styles.playFab, { backgroundColor: colors.accent }]} onPress={handlePlayPress}>
+                                <TouchableOpacity style={[styles.playFab, { backgroundColor: colors.accent }]} onPress={handlePlayPress} accessibilityRole="button" accessibilityLabel={t(isCurrentContextPlaying ? 'actions.pause' : 'actions.play')}>
                                     <Ionicons
                                         name={isCurrentContextPlaying ? "pause" : "play"}
                                         size={28}

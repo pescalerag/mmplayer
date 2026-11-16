@@ -47,10 +47,26 @@ import { RetainedResource } from '@/utils/retainedResource';
 import { useObservedRefresh } from '../../hooks/useObservedRefresh';
 import { STAT_TABLES } from '../../services/ScreenDataChanges';
 import { useLibraryGridLayout, useScreenWidth } from '../../hooks/useScreenWidth';
+import { openLibraryTab } from '../../navigation/tabNavigation';
+import type { RecentItem } from '../../store/usePlayerStore';
 
 const { width } = Dimensions.get('window');
 
-const RecentMediaCard = React.memo(({ item, isActuallyPlaying, activeTrack, onPress, onLongPress }: any) => {
+const recentIcons = {
+    album: 'albums',
+    artist: 'musical-note',
+    track: 'musical-note',
+    folder: 'folder',
+} as const;
+type MediaSelection = Pick<RecentItem, 'id' | 'type'> & { title?: string };
+
+const RecentMediaCard = React.memo(({ item, isActuallyPlaying, activeTrack, onPress, onLongPress }: {
+    item: RecentItem;
+    isActuallyPlaying: boolean;
+    activeTrack: Track | null;
+    onPress: (item: RecentItem) => void;
+    onLongPress: (item: RecentItem) => void;
+}) => {
     const screenWidth = useScreenWidth();
     useTranslation();
     const { colors, fonts, layout, spacing, radii, fontWeights } = useAppTheme();
@@ -64,7 +80,7 @@ const RecentMediaCard = React.memo(({ item, isActuallyPlaying, activeTrack, onPr
     const isCurrentTrack = item.type === 'track' && activeTrack?.id === item.id;
     const isActive = isCurrentTrack;
 
-    const showImage = Boolean(item.imageUrl && item.imageUrl !== 'null' && item.imageUrl.trim() !== '') && !imageError;
+    const imageUrl = item.type === 'folder' || imageError ? undefined : item.imageUrl?.trim();
 
     const handlePress = React.useCallback(() => onPress(item), [item, onPress]);
     const handleLongPress = React.useCallback(() => onLongPress?.(item), [item, onLongPress]);
@@ -78,16 +94,16 @@ const RecentMediaCard = React.memo(({ item, isActuallyPlaying, activeTrack, onPr
             delayLongPress={300}
             activeOpacity={0.7}
         >
-            {showImage ? (
+            {imageUrl && imageUrl !== 'null' ? (
                 <Image
-                    source={{ uri: item.imageUrl }}
+                    source={{ uri: imageUrl }}
                     style={styles.gridImage}
                     contentFit="cover"
                     onError={() => setImageError(true)}
                 />
             ) : (
                 <View style={[styles.gridImage, styles.placeholderGrid]}>
-                    <Ionicons name={item.type === 'album' ? 'albums' : 'musical-note'} size={24} color={colors.textSecondary} />
+                    <Ionicons name={recentIcons[item.type]} size={24} color={colors.textSecondary} />
                 </View>
             )}
             <View style={styles.gridInfo}>
@@ -448,11 +464,18 @@ export default function HomeScreen({ showTierBadge = true }: { showTierBadge?: b
         }
     }, [fetchHomeData]);
 
-    const handleMediaPress = React.useCallback(async (item: any) => {
+    const handleMediaPress = React.useCallback(async (item: MediaSelection) => {
         if (item.type === 'album') {
             navigation.navigate('AlbumDetail', { albumId: item.id }, { pop: true });
         } else if (item.type === 'artist') {
             navigation.navigate('ArtistDetail', { artistId: item.id }, { pop: true });
+        } else if (item.type === 'folder') {
+            const folderPath = await HistoryService.resolveRecentFolder(item.id, item.title).catch(error => {
+                console.warn('Error al buscar la carpeta reciente:', error);
+                return null;
+            });
+            if (folderPath) navigation.navigate('FolderDetail', { folderPath, folderName: item.title }, { pop: true });
+            else openLibraryTab(navigation, 'folders');
         } else if (item.type === 'track') {
             try {
                 const track = await database.get<Track>('tracks').find(item.id);
@@ -463,7 +486,7 @@ export default function HomeScreen({ showTierBadge = true }: { showTierBadge?: b
         }
     }, [navigation]);
 
-    const handleMediaLongPress = React.useCallback(async (item: any) => {
+    const handleMediaLongPress = React.useCallback(async (item: MediaSelection) => {
         try {
             if (item.type === 'album') {
                 const album = await database.get<Album>('albums').find(item.id);

@@ -349,7 +349,7 @@ interface PlayerState {
 
 export type RecentItem = {
   id: string;
-  type: "track" | "album" | "artist";
+  type: "track" | "album" | "artist" | "folder";
   title: string;
   subtitle: string;
   imageUrl: string | null;
@@ -1736,9 +1736,10 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
 
   addMediaToRecents: (item) => {
     const current = get().recentMedia;
-    const filtered = current.filter(
-      (i) => !(i.id === item.id && i.type === item.type),
-    );
+    const legacyFolderId = item.type === 'folder' ? item.id.split('-')[0] : undefined;
+    const filtered = current.filter(entry => entry.type !== item.type || (
+      entry.id !== item.id && (entry.id !== legacyFolderId || entry.title !== item.title)
+    ));
     const updated = [{ ...item, timestamp: Date.now() }, ...filtered].slice(
       0,
       6,

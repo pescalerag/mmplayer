@@ -1,4 +1,5 @@
 import { isUnknownArtist } from '../utils/libraryMetadata';
+import { getSafeFileName } from '../utils/safeDecode';
 import { Q } from '@nozbe/watermelondb';
 import i18n from "../constants/i18n";
 import { database } from "../database";
@@ -304,13 +305,35 @@ export const HistoryService = {
       });
     } else {
       usePlayerStore.getState().addMediaToRecents({
-        id: item.id.split('-')[0],
-        type: item.type as "track" | "album" | "artist",
+        id: item.type === 'folder' ? item.id : item.id.split('-')[0],
+        type: item.type,
         title: finalTitle || i18n.t('metadata.untitled'),
         subtitle: finalSubtitle || i18n.t('metadata.unknown_artist'),
         imageUrl: finalImageUrl || null,
       });
     }
+  },
+
+  async resolveRecentFolder(id: string, title?: string): Promise<string | null> {
+    const tracks = await database.get<Track>('tracks')
+      .query(Q.where('file_url', Q.like(`${Q.sanitizeLikeString(id)}%`)))
+      .fetch();
+    const legacyPrefix = id.includes('-') ? null : `${id}-`;
+    const legacyMatches = new Set<string>();
+    let hasExactPath = false;
+    for (const { fileUrl } of tracks) {
+      const separator = fileUrl.lastIndexOf('/');
+      if (separator === -1) continue;
+      const folderPath = fileUrl.slice(0, separator);
+      if (folderPath === id) {
+        if (getSafeFileName(folderPath) === title) return id;
+        hasExactPath = true;
+      } else if (legacyPrefix && folderPath.startsWith(legacyPrefix) && getSafeFileName(folderPath) === title) {
+        legacyMatches.add(folderPath);
+      }
+    }
+    if (legacyMatches.size === 1) return [...legacyMatches][0];
+    return legacyMatches.size === 0 && hasExactPath ? id : null;
   },
 
   /**
