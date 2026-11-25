@@ -1,7 +1,7 @@
 import { createTabListener } from './tabNavigation';
 import { Ionicons } from "@expo/vector-icons";
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
-import { useIsFocused } from "@react-navigation/native";
+import { getFocusedRouteNameFromRoute, useNavigationState } from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { LinearGradient } from "expo-linear-gradient";
 import React, { useEffect } from "react";
@@ -187,7 +187,14 @@ const TabBarBackground = () => {
 
 function MainTabs() {
   const insets = useSafeAreaInsets();
-  const isFocused = useIsFocused();
+  const showMiniPlayer = useNavigationState<RootStackParamList, boolean>(state => {
+    const route = state.routes[state.index];
+    if (route.name === "Main") return true;
+    if (route.name !== "Player") return false;
+    // Keep the bar behind PlayerHome while its transparent modal slides.
+    const playerScreen = getFocusedRouteNameFromRoute(route);
+    return playerScreen === undefined || playerScreen === "PlayerHome";
+  });
   const appTabsOrder = useSettingsStore(state => state.appTabsOrder);
   const initialAppRoute = useSettingsStore(state => state.initialAppRoute);
   const { colors } = useAppTheme();
@@ -278,9 +285,9 @@ function MainTabs() {
       >
         <View style={{ paddingHorizontal: 12 }} pointerEvents="box-none">
           <CastingBanner />
-          {isFocused && <MiniPlayer />}
+          {showMiniPlayer && <MiniPlayer />}
         </View>
-        {isFocused && Boolean(activeTrack) && (
+        {showMiniPlayer && Boolean(activeTrack) && (
           <Pressable
             android_disableSound={true}
             onStartShouldSetResponder={() => true}
