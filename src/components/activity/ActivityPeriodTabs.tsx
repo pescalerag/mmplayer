@@ -66,8 +66,6 @@ const styles = StyleSheet.create({
   },
   periodTab: {
     flex: 1,
-    minHeight: 44,
-    justifyContent: 'center',
     paddingVertical: 7,
     borderRadius: 20,
     alignItems: 'center',
