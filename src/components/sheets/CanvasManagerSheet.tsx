@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback, useMemo } from 'react';
+import React, { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import { ActivityIndicator, Alert, Dimensions, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { ContextMenuTouchableOpacity as TouchableOpacity } from '@/components/common/ContextMenuTouchables';
 import { FlashList } from '@shopify/flash-list';
@@ -13,6 +13,7 @@ import { useToastStore } from '@/store/useToastStore';
 import { useMultiSelectStore } from '@/store/useMultiSelectStore';
 import { MediaAssetService, CanvasVideoItem } from '@/services/MediaAssetService';
 import { formatBytes } from '@/services/StorageService';
+import { OnlineCanvasService, type CanvasDownloadPlan, type CanvasProgress } from '@/services/OnlineCanvasService';
 import Track from '@/database/models/Track';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
@@ -112,6 +113,10 @@ export default function CanvasManagerSheet() {
   const [videos, setVideos] = useState<CanvasVideoItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [isUploading, setIsUploading] = useState(false);
+  const [onlineBusy, setOnlineBusy] = useState(false);
+  const [onlineProgress, setOnlineProgress] = useState<CanvasProgress[]>([]);
+  const [currentProgress, setCurrentProgress] = useState<CanvasProgress>();
+  const activeLookup = useRef<symbol | null>(null);
   const [contentWidth, setContentWidth] = useState(SCREEN_WIDTH - 48);
 
   // Cargar lista de vídeos subidos
@@ -130,7 +135,12 @@ export default function CanvasManagerSheet() {
   useEffect(() => {
     if (isVisible) {
       void loadVideos();
+    } else {
+      setOnlineBusy(false);
+      setOnlineProgress([]);
+      setCurrentProgress(undefined);
     }
+    return () => { activeLookup.current = null; };
   }, [isVisible, loadVideos]);
 
   // Dimensiones del grid de 3 columnas
@@ -140,16 +150,16 @@ export default function CanvasManagerSheet() {
   const itemWidth = Math.floor((availableWidth - 16) / 3);
   const itemHeight = Math.floor(itemWidth * 1.45);
 
-  // Set de URIs actualmente asignadas a las canciones objetivo
+  // Los modelos de WatermelonDB se actualizan sin reemplazar el array de canciones.
   const assignedUris = useMemo(() => {
-    const set = new Set<string>();
-    targetTracks.forEach((track) => {
-      if (track?.bgVideo) {
-        set.add(track.bgVideo);
+    const assigned = new Set<string>();
+    if (videos.length > 0) {
+      for (const track of targetTracks) {
+        if (track?.bgVideo) assigned.add(track.bgVideo);
       }
-    });
-    return set;
-  }, [targetTracks]);
+    }
+    return assigned;
+  }, [targetTracks, videos]);
 
   // Subtítulo descriptivo según el contexto
   const subtitleText = useMemo(() => {
@@ -284,9 +294,67 @@ export default function CanvasManagerSheet() {
     }
   };
 
+  const downloadOnline = async (
+    plan: CanvasDownloadPlan,
+    report: (progress: CanvasProgress) => void,
+    active: () => boolean,
+  ) => {
+    setOnlineBusy(true);
+    try {
+      const assigned = await OnlineCanvasService.download(plan, report);
+      if (!active()) return;
+      await loadVideos();
+      if (active()) Alert.alert(t('canvas.online_search'), t('canvas.online_result', { assigned, count: plan.found }));
+    } catch {
+      if (active()) Alert.alert(t('actions.error'), t('canvas.online_download_error'));
+    } finally {
+      if (active()) setOnlineBusy(false);
+    }
+  };
+
+  const searchOnline = async () => {
+    const request = Symbol();
+    activeLookup.current = request;
+    const active = () => activeLookup.current === request;
+    const report = (progress: CanvasProgress) => {
+      if (!active()) return;
+      setCurrentProgress(progress);
+      setOnlineProgress(previous => {
+        const index = previous.findIndex(item => item.track.id === progress.track.id);
+        if (index === -1) return [...previous, progress];
+        const next = [...previous];
+        next[index] = { ...previous[index], ...progress };
+        return next;
+      });
+    };
+    setOnlineProgress([]);
+    setCurrentProgress(undefined);
+    setOnlineBusy(true);
+    try {
+      const plan = await OnlineCanvasService.find(targetTracks, active, report);
+      if (!active()) return;
+      setOnlineBusy(false);
+      if (!plan.found) return;
+      Alert.alert(t('canvas.online_search'), t('canvas.online_confirm', {
+        videos: plan.downloads.length,
+        found: plan.found,
+        total: new Set(targetTracks.map(track => track.id)).size,
+        size: formatBytes(plan.bytes),
+      }), [
+        { text: t('actions.cancel'), style: 'cancel' },
+        { text: t('canvas.online_download'), onPress: () => { if (active()) void downloadOnline(plan, report, active); } },
+      ], { cancelable: false });
+    } catch {
+      if (active()) {
+        setOnlineBusy(false);
+        Alert.alert(t('actions.error'), t('canvas.online_lookup_error'));
+      }
+    }
+  };
+
   const rowCount = Math.ceil(videos.length / 3);
   const totalContentHeight = rowCount * (itemHeight + 8) + 24;
-  const listHeight = Math.min(totalContentHeight, SCREEN_HEIGHT * 0.58);
+  const listHeight = Math.min(totalContentHeight, SCREEN_HEIGHT * (onlineProgress.length ? 0.37 : 0.58));
 
   const keyExtractor = useCallback((item: CanvasVideoItem) => item.uri, []);
 
@@ -378,7 +446,7 @@ export default function CanvasManagerSheet() {
           style={[styles.uploadButton, { backgroundColor: colors.accent }]}
           onPress={handleUploadNew}
           activeOpacity={0.8}
-          disabled={isUploading}
+          disabled={isUploading || onlineBusy}
         >
           {isUploading ? (
             <ActivityIndicator size="small" color={colors.onAccent} />
@@ -391,7 +459,42 @@ export default function CanvasManagerSheet() {
             </>
           )}
         </TouchableOpacity>
+        {targetTracks.length > 0 && (
+          <TouchableOpacity
+            testID="canvas-online-search"
+            accessibilityRole="button"
+            accessibilityLabel={t('canvas.online_search')}
+            style={[styles.uploadButton, { backgroundColor: colors.cardBackground }]}
+            onPress={searchOnline}
+            disabled={isUploading || onlineBusy}
+          >
+            {onlineBusy
+              ? <ActivityIndicator size="small" color={colors.text} />
+              : <Ionicons name="search-outline" size={20} color={colors.text} />}
+            <Text style={[styles.uploadButtonText, { color: colors.text, fontFamily: fonts.regular }]}>
+              {t('canvas.online_search')}
+            </Text>
+          </TouchableOpacity>
+        )}
       </View>
+
+      {onlineProgress.length > 0 && (
+        <View testID="canvas-online-progress" style={styles.onlineProgress}>
+          {onlineBusy && currentProgress && (
+            <Text accessibilityLiveRegion="polite" style={styles.headerSubtitle} numberOfLines={2}>
+              {t(`canvas.online_status_${currentProgress.status}`)} · {currentProgress.track.title}
+            </Text>
+          )}
+          <ScrollView nestedScrollEnabled style={{ maxHeight: Math.min(144, SCREEN_HEIGHT * 0.22) }}>
+            {onlineProgress.map(({ track, artist, status }) => (
+              <View key={track.id} style={styles.progressRow}>
+                <Text numberOfLines={1} style={{ color: colors.text }}>{track.title}{artist ? ` · ${artist}` : ''}</Text>
+                <Text style={{ color: colors.textSecondary }}>{t(`canvas.online_status_${status}`)}</Text>
+              </View>
+            ))}
+          </ScrollView>
+        </View>
+      )}
 
       {/* Grid Content */}
       {loading ? (
@@ -433,13 +536,12 @@ const getStyles = (colors: any, fonts: any, layout: any) =>
       marginTop: 4,
     },
     actionsRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
       gap: 10,
       marginBottom: 16,
     },
+    onlineProgress: { gap: 6, marginBottom: 12 },
+    progressRow: { paddingVertical: 4 },
     uploadButton: {
-      flex: 1,
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'center',

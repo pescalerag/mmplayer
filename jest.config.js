@@ -124,6 +124,7 @@ module.exports = {
     'src/services/EqualizerService.ts',
     'src/services/ShuffleService.ts',
     'src/services/MediaAssetService.ts',
+    'src/services/OnlineCanvasService.ts',
     'src/services/HistoryService.ts',
     'src/services/NotificationService.ts',
     'src/services/ExternalAudioService.ts',
