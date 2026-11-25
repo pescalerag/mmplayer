@@ -111,6 +111,24 @@ describe('QueueSheet responsiveness and reconciliation', () => {
         expect(removeListener).toHaveBeenCalledTimes(1);
     });
 
+    it('updates the upcoming duration immediately when playback advances or goes back', async () => {
+        const duration = () => useQueueSnapshotStore.getState().totalDuration;
+        stop = subscribeToQueueSnapshot();
+        await settle();
+        (TrackPlayer.getQueue as jest.Mock).mockClear();
+        expect(duration()).toBe(540);
+
+        listener({ track: nativeQueue[1], index: 1 });
+        expect(duration()).toBe(420);
+        listener({ track: nativeQueue[3], index: 3 });
+        expect(duration()).toBe(0);
+
+        // A shifted event index still identifies the entry by its unique ID.
+        listener({ track: nativeQueue[1], index: 2 });
+        expect(duration()).toBe(420);
+        expect(TrackPlayer.getQueue).not.toHaveBeenCalled();
+    });
+
     it('shows a selected song before the native skip or persistence finishes', async () => {
         let finishSkip!: () => void;
         (TrackPlayer.skip as jest.Mock).mockImplementationOnce(index => new Promise<void>(done => {
@@ -154,10 +172,10 @@ describe('QueueSheet responsiveness and reconciliation', () => {
         const b = QueueActionsService.remove(entry('b'), true)!;
         const c = QueueActionsService.remove(entry('c'), true)!;
         expect(ids()).toEqual(['a', 'd']);
-        expect(useQueueSnapshotStore.getState().totalDuration).toBe(300);
+        expect(useQueueSnapshotStore.getState().totalDuration).toBe(240);
         const undo = QueueActionsService.undo([b, c]);
         expect(ids()).toEqual(['a', 'b', 'c', 'd']);
-        expect(useQueueSnapshotStore.getState().totalDuration).toBe(600);
+        expect(useQueueSnapshotStore.getState().totalDuration).toBe(540);
         expect(playerState.userQueueSize).toBe(2);
         await undo;
         await settle();
@@ -262,11 +280,14 @@ describe('QueueSheet responsiveness and reconciliation', () => {
         nativeQueue = [song, { ...song, id: 'same-song' }, ...[undefined, -5, Infinity, NaN].map((duration, index) => ({
             id: `unknown-${index}`, url: 'unknown', duration,
         }))];
+        activeId = 'song';
         useQueueSnapshotStore.setState({ ready: false });
         await refreshQueueSnapshot();
+        expect(useQueueSnapshotStore.getState().totalDuration).toBe(42.5);
+        setQueueSnapshot(nativeQueue, -1);
         expect(useQueueSnapshotStore.getState().totalDuration).toBe(85);
         setQueueSnapshot([{ ...song, duration: 20 }], 0);
-        expect(useQueueSnapshotStore.getState().totalDuration).toBe(20);
+        expect(useQueueSnapshotStore.getState().totalDuration).toBe(0);
     });
 
     it('ignores missing queue entries and refuses to remove the playing entry', async () => {

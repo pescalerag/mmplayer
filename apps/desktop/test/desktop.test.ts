@@ -2221,7 +2221,7 @@ function makeLibraryTrack(
   };
 }
 
-test("desktop queue duration stays current before opening the queue", async () => {
+test("desktop upcoming duration stays current before opening the queue", async () => {
   installFakeBrowserAudioEnvironment();
   const state = emptyPlayer();
   const first = makeLibraryTrack("duration-first", { duration: 90 });
@@ -2231,17 +2231,19 @@ test("desktop queue duration stays current before opening the queue", async () =
   const total = () => useQueueSnapshotStore.getState().totalDuration;
   try {
     player.initialize(state, [first, second]);
-    assert.equal(total(), 150);
+    assert.equal(total(), 60);
     player.add([first], true);
-    assert.equal(total(), 240);
+    assert.equal(total(), 150);
     player.removeQueueEntries([1]);
-    assert.equal(total(), 150);
+    assert.equal(total(), 60);
     await player.skipTo(1);
-    assert.equal(total(), 150);
-    player.setTracks([first, { ...second, duration: 75 }]);
-    assert.equal(total(), 165);
-    player.switchQueue(1);
+    assert.equal(total(), 0);
+    await player.skipTo(0);
+    assert.equal(total(), 60);
+    player.setTracks([{ ...first }, { ...second, duration: 75 }]);
     assert.equal(total(), 75);
+    player.switchQueue(1);
+    assert.equal(total(), 0);
     player.clearQueue("all");
     assert.equal(total(), 0);
   } finally {

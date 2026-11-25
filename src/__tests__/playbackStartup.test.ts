@@ -55,7 +55,7 @@ it('loads the next songs before inserting a long played prefix and preserves eve
     expect(usePlayerStore.getState().isQueueLoading).toBe(false);
 });
 
-it('accumulates the duration of the loaded batches while the queue sheet is closed', async () => {
+it('accumulates upcoming batches and ignores batches inserted before the active song', async () => {
     const tracks = Array.from({ length: 18 }, (_, index) => track(`duration${index}`));
     let nativeQueue: Track[] = [];
     const durations: number[] = [];
@@ -65,13 +65,16 @@ it('accumulates the duration of the loaded batches while the queue sheet is clos
     (TrackPlayer.setQueue as jest.Mock).mockImplementationOnce(async (queue: Track[]) => { nativeQueue = [...queue]; });
     const add = async (batch: Track[], index = nativeQueue.length) => { nativeQueue.splice(index, 0, ...batch); };
     try {
-        await (TrackPlayer.getQueue as jest.Mock).withImplementation(async () => [...nativeQueue], async () => {
-            await (TrackPlayer.add as jest.Mock).withImplementation(add, async () => {
-                await usePlayerStore.getState().loadQueue(tracks, 1);
-                await settle();
-                expect(durations).toEqual([180, 2880]);
-                await jest.runAllTimersAsync();
-                expect(durations).toEqual([180, 2880, 3060, 3240]);
+        const findActive = async () => nativeQueue.findIndex(item => item.id.startsWith('duration1-'));
+        await (TrackPlayer.getActiveTrackIndex as jest.Mock).withImplementation(findActive, async () => {
+            await (TrackPlayer.getQueue as jest.Mock).withImplementation(async () => [...nativeQueue], async () => {
+                await (TrackPlayer.add as jest.Mock).withImplementation(add, async () => {
+                    await usePlayerStore.getState().loadQueue(tracks, 1);
+                    await settle();
+                    expect(durations).toEqual([2700]);
+                    await jest.runAllTimersAsync();
+                    expect(durations).toEqual([2700, 2880]);
+                });
             });
         });
     } finally {

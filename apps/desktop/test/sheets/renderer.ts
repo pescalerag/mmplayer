@@ -417,6 +417,28 @@ window.__runSheetAudit = async () => {
     'notification-settings': {}, 'queue-destination': { tracks: [track] }, 'queue': {}, 'local-cast': {},
   };
   window.__sheetAuditDriver = { models, specs, open, click, state, buttons, label, setInput, results };
+  await test('queue', 'La duración pendiente se actualiza con la cola abierta', async () => {
+    const first = { ...snapshot.tracks[0], duration: 35 };
+    const second = { ...snapshot.tracks[1], duration: 70 };
+    const duration = () => document.querySelector('[data-testid="queue-total-duration"]');
+    const shows = value => duration()?.textContent === i18n.t('queue.total_duration', { duration: value });
+    try {
+      await open('queue');
+      await player.start([first, second, first], 0, false);
+      await until(() => shows('1 min'), 'La duración inicial debe contar solo las dos canciones pendientes').catch(error => {
+        throw Error(`${error.message}. Texto: ${duration()?.textContent}. Segundos: ${player.getQueueTracks().map(item => item.duration)}`);
+      });
+      const panel = document.querySelector('[data-testid="desktop-queue-sheet"]');
+      await player.skipTo(1);
+      await until(() => shows('0:35'), 'Al avanzar solo debe quedar una canción de 35 segundos');
+      await player.skipTo(2);
+      await until(() => !duration(), 'La última canción debe dejar la cola sin duración pendiente');
+      assert(panel?.isConnected, 'La duración debe actualizarse sin reabrir la cola');
+    } finally {
+      await reset();
+      await player.start(snapshot.tracks, 0, false);
+    }
+  });
   await test('v31-controls', 'La cola muestra iconos y contadores en sus pestañas', async () => {
     await open('queue');
     const upcoming = document.querySelector('[data-testid="queue-tab-upcoming"]');
