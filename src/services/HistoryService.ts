@@ -5,6 +5,8 @@ import i18n from "../constants/i18n";
 import { database } from "../database";
 import Album from "../database/models/Album";
 import PlaybackHistory from "../database/models/PlaybackHistory";
+import type PlaybackHistoryTag from '../database/models/PlaybackHistoryTag';
+import type Tag from '../database/models/Tag';
 import Track from "../database/models/Track";
 import { PlaybackTagSnapshotService } from './PlaybackTagSnapshotService';
 import { usePlayerStore } from "../store/usePlayerStore";
@@ -29,6 +31,8 @@ type HistorySummary = {
 type AggregatedArtist = { id: string; name: string; imageUrl: string | null; duration: number; plays: number };
 type AggregatedAlbum = { id: string; title: string; coverUrl: string | null; artistName: string; duration: number; plays: number };
 type AggregatedSong = { id: string; title: string; coverUrl: string | null; artistName: string; duration: number; plays: number };
+export type RankedTag = { id: string; name: string; color: string; duration: number; plays: number };
+const DETAILED_STATS_LIMIT = 50;
 
 function summarizeHistoryRecords(records: PlaybackHistory[]): HistorySummary {
   let totalSeconds = 0;
@@ -215,17 +219,57 @@ async function resolveDetailedStatsRange(
   return getPeriodRange(period);
 }
 
+function historyRangeConditions(from: Date | null, to: Date) {
+  const conditions = [Q.where('played_at', Q.lte(to.getTime()))];
+  if (from) conditions.unshift(Q.where('played_at', Q.gte(from.getTime())));
+  return conditions;
+}
+
 function queryHistoryInRange(from: Date | null, to: Date) {
-  const collection = database.collections.get<PlaybackHistory>('playback_history');
-  if (from) {
-    return collection.query(
-      Q.where('played_at', Q.gte(from.getTime())),
-      Q.where('played_at', Q.lte(to.getTime()))
-    );
+  return database.collections.get<PlaybackHistory>('playback_history').query(...historyRangeConditions(from, to));
+}
+
+async function fetchRankedTags(
+  records: PlaybackHistory[],
+  from: Date | null,
+  to: Date,
+  metric: 'duration' | 'plays'
+): Promise<RankedTag[]> {
+  if (!records.length) return [];
+
+  try {
+    const links = await database.collections.get<PlaybackHistoryTag>('playback_history_tags')
+      .query(Q.on('playback_history', [
+        ...historyRangeConditions(from, to),
+        Q.where('item_type', 'track'),
+        Q.where('tags_captured', true),
+      ])).fetch();
+    if (!links.length) return [];
+
+    const listens = new Map(records.map(record => [
+      record.id, { duration: record.durationPlayed || 0, tags: new Set<string>() },
+    ]));
+    const tags = new Map((await database.collections.get<Tag>('tags').query().fetch()).map(tag => [tag.id, tag]));
+    const totals = new Map<string, RankedTag>();
+    for (const { historyId, tagId } of links) {
+      const listen = listens.get(historyId);
+      const tag = tags.get(tagId);
+      if (!listen || !tag || listen.tags.has(tagId)) continue;
+      listen.tags.add(tagId);
+
+      const total = totals.get(tagId) ?? { id: tagId, name: tag.name, color: tag.color, duration: 0, plays: 0 };
+      total.duration += listen.duration;
+      total.plays += 1;
+      totals.set(tagId, total);
+    }
+
+    return [...totals.values()]
+      .sort((a, b) => b[metric] - a[metric] || a.name.localeCompare(b.name) || a.id.localeCompare(b.id))
+      .slice(0, DETAILED_STATS_LIMIT);
+  } catch (error) {
+    console.warn('[HistoryService] Error calculating tag stats:', error);
+    return [];
   }
-  return collection.query(
-    Q.where('played_at', Q.lte(to.getTime()))
-  );
 }
 
 async function fetchDetailedMediaStats(
@@ -233,7 +277,7 @@ async function fetchDetailedMediaStats(
   trackDurations: Record<string, number>,
   trackPlayCounts: Record<string, number>,
   metric: 'duration' | 'plays',
-  limit = 50
+  limit = DETAILED_STATS_LIMIT
 ) {
   if (uniqueTrackIds.length === 0) {
     return { topSongs: [], topAlbums: [], topArtists: [] };
@@ -665,19 +709,16 @@ export const HistoryService = {
     const totalHours = totalSeconds / 3600;
     const uniqueTrackIds = Object.keys(trackDurations);
 
-    const { topSongs, topAlbums, topArtists } = await fetchDetailedMediaStats(
-      uniqueTrackIds,
-      trackDurations,
-      trackPlayCounts,
-      metric
-    );
+    const [media, topTags] = await Promise.all([
+      fetchDetailedMediaStats(uniqueTrackIds, trackDurations, trackPlayCounts, metric),
+      fetchRankedTags(historyRecords, from, to, metric),
+    ]);
 
     return {
       totalHours,
       totalPlays,
-      topSongs,
-      topAlbums,
-      topArtists,
+      ...media,
+      topTags,
     };
   },
 

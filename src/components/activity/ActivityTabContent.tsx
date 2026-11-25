@@ -1,6 +1,7 @@
 import React from 'react';
 import { ActivityHighlightsTab } from './ActivityHighlightsTab';
 import { ActivityRankedList } from './ActivityRankedList';
+import { ActivityEmptyState } from './ActivityEmptyState';
 import { ActivityChartsTab } from './charts/ActivityChartsTab';
 import { Period } from '../../screens/activity/utils/activityDateUtils';
 import {
@@ -34,6 +35,7 @@ interface ActivityTabContentProps {
   readonly playTrackById: (id: string) => void;
   readonly onAlbumSelect: (id: string) => void;
   readonly onArtistSelect: (id: string) => void;
+  readonly onTagSelect: (id: string) => void;
 }
 
 export function ActivityTabContent({
@@ -59,6 +61,7 @@ export function ActivityTabContent({
   playTrackById,
   onAlbumSelect,
   onArtistSelect,
+  onTagSelect,
 }: ActivityTabContentProps) {
   if (activeOption === 'charts') {
     return <ActivityChartsTab period={period} from={from} to={to} metric={metric} refreshKey={chartsRefreshKey} />;
@@ -102,6 +105,12 @@ export function ActivityTabContent({
         onItemPress={onAlbumSelect}
       />
     );
+  }
+
+  if (activeOption === 'tags') {
+    return detailedStats.topTags.length > 0
+      ? <ActivityRankedList items={detailedStats.topTags} type="tags" metric={metric} onItemPress={onTagSelect} />
+      : <ActivityEmptyState messageKey="activity.no_tag_data" />;
   }
 
   return (

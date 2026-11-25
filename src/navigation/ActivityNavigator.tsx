@@ -5,6 +5,7 @@ import { useNativeStackOptions } from './useNativeStackOptions';
 import AlbumDetailScreen from '../screens/library/AlbumDetailScreen';
 import ArtistDetailScreen from '../screens/library/ArtistDetailScreen';
 import ActivityMainScreen from '../screens/activity/ActivityMainScreen';
+import TagDetailScreen from '../screens/tags/TagDetailScreen';
 import SmartListDetailScreen from '../screens/library/SmartListDetailScreen';
 import ActivityHistoryScreen from '../screens/activity/ActivityHistoryScreen';
 import { ActivityStackParamList } from './types';
@@ -16,6 +17,7 @@ export default function ActivityNavigator() {
     return (
         <Stack.Navigator screenOptions={screenOptions}>
             <Stack.Screen name="Activity" component={ActivityMainScreen} />
+            <Stack.Screen name="TagDetail" component={TagDetailScreen} getId={({ params }) => params.tagId} />
             <Stack.Screen
                 name="ArtistDetail"
                 component={ArtistDetailScreen}

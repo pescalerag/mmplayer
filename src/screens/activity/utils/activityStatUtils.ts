@@ -1,7 +1,8 @@
 import { Period } from './activityDateUtils';
+import type { RankedTag } from '../../../services/HistoryService';
 
 export type Metric = 'duration' | 'plays';
-export type ActivityOption = 'highlights' | 'charts' | 'songs' | 'albums' | 'artists';
+export type ActivityOption = 'highlights' | 'charts' | 'songs' | 'albums' | 'artists' | 'tags';
 
 export interface DetailedStats {
   totalHours: number;
@@ -9,6 +10,7 @@ export interface DetailedStats {
   topSongs: any[];
   topAlbums: any[];
   topArtists: any[];
+  topTags: RankedTag[];
 }
 
 export interface DisplayStats {
@@ -45,6 +47,7 @@ export const EMPTY_DETAILED_STATS: DetailedStats = {
   topSongs: [],
   topAlbums: [],
   topArtists: [],
+  topTags: [],
 };
 
 export const TUTORIAL_MOCK_STATS: DisplayStats = {

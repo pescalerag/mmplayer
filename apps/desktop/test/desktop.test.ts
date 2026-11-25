@@ -2625,6 +2625,13 @@ test("Section 1.2 & 1.3: Real SQLite worker enforces 50%/10s listen threshold, c
       seconds: 30,
       plays: 1,
     });
+    const topTags = (await HistoryService.getDetailedStatsForPeriod('all', 'plays')).topTags;
+    assert.equal(topTags.length, 2);
+    for (const tagId of [trackTagId, albumTagId]) {
+      assert.ok(topTags.some(tag => tag.id === tagId && tag.duration === 30 && tag.plays === 1));
+    }
+    const cutoff = new Date(historyRows[0].playedAt.getTime() - 1);
+    assert.deepEqual((await HistoryService.getDetailedStatsForPeriod('custom', 'plays', null, cutoff)).topTags, []);
 
     // 3. ShuffleService exclusions work against real desktop DB and update snapshot.isExcludedFromShuffle
     const dbTrack2 = await database.get<Track>("tracks").find(track2.id);

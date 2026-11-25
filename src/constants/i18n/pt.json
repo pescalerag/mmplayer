@@ -1328,6 +1328,7 @@
     "time_label": "Tempo",
     "loading": "Carregando estatísticas...",
     "no_data": "Não há dados de reprodução neste período",
+    "no_tag_data": "Não há reproduções com etiquetas neste período",
     "total_listening_time": "Tempo total de reprodução · {{period}}",
     "total_plays": "Total de reproduções · {{period}}",
     "none": "Nenhum",
@@ -1359,7 +1360,8 @@
       "charts": "Gráficos",
       "songs": "Músicas mais ouvidas",
       "albums": "Álbuns mais ouvidos",
-      "artists": "Artistas mais ouvidos"
+      "artists": "Artistas mais ouvidos",
+      "tags": "Tags mais ouvidas"
     },
     "periods": {
       "day": "Dia",

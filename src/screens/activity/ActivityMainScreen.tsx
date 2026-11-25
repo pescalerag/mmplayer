@@ -216,6 +216,11 @@ export default function ActivityMainScreen() {
     [navigation]
   );
 
+  const handleTagSelect = useCallback((id: string) => {
+    const tag = detailedStats.topTags.find(item => item.id === id);
+    if (tag) navigation.navigate('TagDetail', { tagId: id, tagName: tag.name, tagColor: tag.color }, { pop: true });
+  }, [navigation, detailedStats.topTags]);
+
   const handleSmartListPress = useCallback(
     (id: string) => {
       navigation.navigate('SmartListDetail', { smartListId: id }, { pop: true });
@@ -338,6 +343,7 @@ export default function ActivityMainScreen() {
                     playTrackById={playTrackById}
                     onAlbumSelect={handleAlbumSelect}
                     onArtistSelect={handleArtistSelect}
+                    onTagSelect={handleTagSelect}
                   />
                 </View>
               ) : (

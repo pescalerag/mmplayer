@@ -7,6 +7,7 @@ import FavoritesDetailScreen from '../screens/library/FavoritesDetailScreen';
 import HomeScreen from '../screens/home/HomeScreen';
 import PlaylistDetailScreen from '../screens/library/PlaylistDetailScreen';
 import ActivityMainScreen from '../screens/activity/ActivityMainScreen';
+import TagDetailScreen from '../screens/tags/TagDetailScreen';
 import SmartListDetailScreen from '../screens/library/SmartListDetailScreen';
 import UserProfileScreen from '../screens/profile/UserProfileScreen';
 import SupportScreen from '../screens/support/SupportScreen';
@@ -28,6 +29,7 @@ export default function HomeNavigator() {
             <Stack.Screen name="PlaylistDetail" component={PlaylistDetailScreen} getId={({ params }) => params.playlistId} />
             <Stack.Screen name="FavoritesDetail" component={FavoritesDetailScreen} />
             <Stack.Screen name="WeeklyActivity" component={ActivityMainScreen} />
+            <Stack.Screen name="TagDetail" component={TagDetailScreen} getId={({ params }) => params.tagId} />
             <Stack.Screen name="SmartListDetail" component={SmartListDetailScreen} getId={({ params }) => params.smartListId} />
             <Stack.Screen name="UserProfile" component={UserProfileScreen} />
             <Stack.Screen name="Support" component={SupportScreen} />

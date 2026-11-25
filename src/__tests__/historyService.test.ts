@@ -248,6 +248,56 @@ describe('HistoryService - Stats Calculation', () => {
   });
 
   describe('getDetailedStatsForPeriod edge cases', () => {
+    it.each(['duration', 'plays'] as const)('ranks captured tags by %s and counts each listen per tag once', async metric => {
+      const records = [
+        { id: 'a', itemId: 'track', durationPlayed: 180 },
+        { id: 'b', itemId: 'track', durationPlayed: 30 },
+        { id: 'c', itemId: 'track', durationPlayed: 30 },
+      ];
+      const rows: Record<string, object[]> = {
+        playback_history: records,
+        playback_history_tags: [
+          { historyId: 'a', tagId: 'long', scope: 'track' },
+          { historyId: 'a', tagId: 'long', scope: 'album' },
+          { historyId: 'b', tagId: 'frequent', scope: 'album' },
+          { historyId: 'c', tagId: 'frequent', scope: 'album' },
+          { historyId: 'a', tagId: 'deleted' },
+          { historyId: 'outdated', tagId: 'frequent' },
+        ],
+        tags: [
+          { id: 'long', name: 'Long', color: '#cc4400' },
+          { id: 'frequent', name: 'Frequent', color: '#008844' },
+        ],
+      };
+      (database.collections.get as jest.Mock).mockImplementation((table: string) => ({
+        query: () => ({ fetch: async () => rows[table] ?? [] }),
+      }));
+      const stats = await HistoryService.getDetailedStatsForPeriod('all', metric);
+      const long = { ...rows.tags[0], plays: 1, duration: 180 };
+      const frequent = { ...rows.tags[1], plays: 2, duration: 60 };
+      expect(stats.topTags).toEqual(metric === 'duration' ? [long, frequent] : [frequent, long]);
+    });
+
+    it('keeps listening totals when the tag lookup fails', async () => {
+      const warning = jest.spyOn(console, 'warn').mockImplementation(() => {});
+      try {
+        (database.collections.get as jest.Mock).mockImplementation((table: string) => ({
+          query: () => ({
+            fetch: async () => {
+              if (table === 'playback_history_tags') throw new Error('Tags unavailable');
+              return table === 'playback_history' ? [{ id: 'a', itemId: 'track', durationPlayed: 90 }] : [];
+            },
+          }),
+        }));
+        await expect(HistoryService.getDetailedStatsForPeriod('day', 'duration')).resolves.toMatchObject({
+          totalPlays: 1,
+          topTags: [],
+        });
+      } finally {
+        warning.mockRestore();
+      }
+    });
+
     it('returns empty lists and zero totals when no history records exist', async () => {
       (database.collections.get as jest.Mock).mockReturnValue({
         query: jest.fn().mockReturnValue({
@@ -262,6 +312,7 @@ describe('HistoryService - Stats Calculation', () => {
         topSongs: [],
         topAlbums: [],
         topArtists: [],
+        topTags: [],
       });
     });
 

@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { useAppTheme } from '../../hooks/useAppTheme';
 import { ActivityOption } from '../../screens/activity/utils/activityStatUtils';
 
-const OPTIONS: ActivityOption[] = ['highlights', 'charts', 'songs', 'albums', 'artists'];
+const OPTIONS: ActivityOption[] = ['highlights', 'charts', 'songs', 'albums', 'artists', 'tags'];
 
 interface ActivityOptionTabsProps {
   readonly activeOption: ActivityOption;
