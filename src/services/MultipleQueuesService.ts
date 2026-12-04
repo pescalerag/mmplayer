@@ -1,4 +1,5 @@
 import { readPlaybackSnapshot } from './playbackSnapshot';
+import { serializeQueueSession } from './cloudQueue';
 import { CrossfadeService } from './CrossfadeService';
 import TrackPlayer from 'react-native-track-player';
 import { createMMKV } from 'react-native-mmkv';
@@ -68,7 +69,7 @@ async function install(session: QueueSession | null, shuffleOnQueueEnd: boolean)
 
 function persistInstalledSession(session: QueueSession | null) {
     if (session) {
-        storage.set('@player_persistence', JSON.stringify(session));
+        storage.set('@player_persistence', serializeQueueSession(session));
         storage.set('@player_position', session.position);
         storage.set('@player_accumulated', session.accumulatedTime);
     } else {

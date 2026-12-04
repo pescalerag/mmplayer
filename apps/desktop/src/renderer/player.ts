@@ -443,6 +443,8 @@ export class DesktopPlayer {
         libraryId: entry.trackId,
         isManual: entry.isManual,
         url: track?.fileUrl || "",
+        genre: track?.genre ?? undefined,
+        rating: track?.rating ?? undefined,
         artwork: track?.cover || undefined,
       };
     });

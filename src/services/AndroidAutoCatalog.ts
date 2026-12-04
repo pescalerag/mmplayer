@@ -7,12 +7,13 @@ import { AutoItem, autoId, groupAutoItems, normalizeAutoQuery, splitAutoId } fro
 import { SmartListService } from './SmartListService';
 import i18n from '../constants/i18n';
 import { getAlbumDisplayTitle, getArtistDisplayName } from '../utils/libraryMetadata';
+import { localOrigin } from '../database/localOrigin';
 
 const label = (key: string) => i18n.t(`android_auto.${key}`);
 const collection = (name: string) => database.get<any>(name);
 const visible = (tracks: Track[]) => {
     const excluded = new Set(useSettingsStore.getState().excludedSongs);
-    return tracks.filter(track => !excluded.has(track.fileUrl));
+    return tracks.filter(track => !track.sourceId && !excluded.has(track.fileUrl));
 };
 
 async function searchTags(query: string): Promise<AutoItem[]> {
@@ -42,10 +43,8 @@ export async function autoTracks(parent: string): Promise<{ tracks: Track[]; ins
         const links = await collection('playlist_tracks').query(Q.where('playlist_id', value), Q.sortBy('order', Q.asc)).fetch();
         const ids = links.map((link: any) => link._raw.track_id);
         const tracks = await collection('tracks').query(Q.where('id', Q.oneOf(ids))).fetch();
-        const byId = new Map<string, Track>(tracks.map((track: Track) => [track.id, track]));
-        const rows = links.filter((link: any) => byId.has(link._raw.track_id));
-        const excluded = new Set(useSettingsStore.getState().excludedSongs);
-        const kept = rows.filter((link: any) => !excluded.has(byId.get(link._raw.track_id)!.fileUrl));
+        const byId = new Map<string, Track>(visible(tracks).map(track => [track.id, track]));
+        const kept = links.filter((link: any) => byId.has(link._raw.track_id));
         return { tracks: kept.map((link: any) => byId.get(link._raw.track_id)!), instances: kept.map((link: any) => link.id) };
     }
     if (kind === 'tag') {
@@ -180,6 +179,7 @@ export const AndroidAutoCatalog = {
             if (category && category !== kind && !(kind === 'track' && category === 'audio')) continue;
             const pattern = `%${Q.sanitizeLikeString(term)}%`;
             const clauses: Q.Clause[] = table === 'playlists' ? [] : [Q.where(column, Q.like(pattern))];
+            if (kind === 'track') clauses.push(localOrigin);
             if (kind === 'track' && extras['android.intent.extra.artist']) {
                 const artists = await collection('artists').query(Q.where('normalized_name', Q.like(`%${Q.sanitizeLikeString(normalizeAutoQuery(extras['android.intent.extra.artist']))}%`))).fetch();
                 const artistIds = artists.map((artist: any) => artist.id);
@@ -187,10 +187,9 @@ export const AndroidAutoCatalog = {
                 clauses.push(Q.or(Q.where('artist_id', Q.oneOf(artistIds)), Q.where('id', Q.oneOf(links.map((link: any) => link._raw.track_id)))));
             }
             const fetched = await collection(table).query(...clauses, ...(table === 'playlists' ? [] : [Q.take(40)])).fetch();
-            const rows = table === 'playlists' ? fetched.filter((row: any) => normalizeAutoQuery(row.name).includes(term)).slice(0, 40) : fetched;
-            const excluded = new Set(useSettingsStore.getState().excludedSongs);
+            const rows = kind === 'track' ? visible(fetched) : table === 'playlists'
+                ? fetched.filter((row: any) => normalizeAutoQuery(row.name).includes(term)).slice(0, 40) : fetched;
             for (const row of rows) {
-                if (kind === 'track' && excluded.has(row.fileUrl)) continue;
                 result.push({ id: autoId(kind, row.id), title: row[property], playable: true, artwork: row.coverUrl || row.coverCustomUrl || undefined });
             }
         }

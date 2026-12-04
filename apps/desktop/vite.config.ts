@@ -12,6 +12,7 @@ const modules: Record<string, string> = {
   "services/MusicZipImportService": "musicZip.ts",
   "services/LocalCastService": "localCast.ts",
   "services/MetadataEditorService": "metadataEditor.ts",
+  "services/CloudLibraryService": "cloudLibrary.ts",
   "hooks/useSheetProps": "sheetProps.tsx",
   "hooks/useUnsavedDocument": "unsavedDocument.ts",
   "hooks/usePlayerArtworkLayout": "playerArtworkLayout.ts",

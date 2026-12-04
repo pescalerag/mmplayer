@@ -1,4 +1,6 @@
 import { CrossfadeService } from '../services/CrossfadeService';
+import { hydrateCloudTrack, serializeQueueSession } from '../services/cloudQueue';
+import { filterCloudQueue, isCloudTrackPlayable } from './useCloudAvailability';
 import { startPlaybackTiming } from '../utils/playbackTiming';
 import { Platform } from 'react-native';
 import { readPlaybackSnapshot, tryReadNativePlaybackSnapshot } from '../services/playbackSnapshot';
@@ -259,7 +261,7 @@ export async function mapToTPTrack(track: Track, instanceId?: string): Promise<T
 
   const uniqueSuffix = instanceId || `${Date.now()}-${++instanceCounter}`;
 
-  return {
+  const mapped = {
     id: `${track.id}-${uniqueSuffix}`,
     url: track.fileUrl,
     title: track.title,
@@ -272,6 +274,18 @@ export async function mapToTPTrack(track: Track, instanceId?: string): Promise<T
     replayPeak: track.replayPeak ?? null,
     skipSegments: track.skipSegments ?? null,
   };
+  if (!track.sourceId || !track.remoteId) return mapped;
+  const { resolveCloudMedia } = await import('../services/CloudLibraryService');
+  return hydrateCloudTrack({
+    ...mapped,
+    cloudReference: { sourceId: track.sourceId, trackId: track.remoteId, uri: track.fileUrl },
+  }, resolveCloudMedia);
+}
+
+async function hydrateCloudQueue(queue: TPTrack[]): Promise<TPTrack[]> {
+  if (!queue.some(track => track.cloudReference)) return queue;
+  const { resolveCloudMedia } = await import('../services/CloudLibraryService');
+  return Promise.all(queue.map(track => hydrateCloudTrack(track, resolveCloudMedia)));
 }
 
 interface PlayerState {
@@ -329,7 +343,7 @@ interface PlayerState {
   updatePlaylistCoverInRecents: (playlistId: string, imageUrl: string | null) => void;
   removePlaylistFromRecents: (playlistId: string) => void;
   updateMediaImageInRecents: (id: string, type: RecentItem["type"], imageUrl: string | null) => void;
-  handleDeletedEntities: (trackIds: string[], albumIds: string[], artistIds: string[]) => Promise<void>;
+  handleDeletedEntities: (trackIds: string[], albumIds: string[], artistIds: string[], preserveRecents?: boolean) => Promise<void>;
   handleRelocatedTracks: (relocatedTrackIds: string[]) => Promise<void>;
   checkAndPauseIfTracksActiveOrQueued: (trackIds: string[]) => Promise<boolean>;
   isRestoring: boolean;
@@ -844,6 +858,9 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   },
 
   loadQueue: async (tracks, index, context = "unknown", instanceIds?: string[], autoplay = true) => {
+    const selection = filterCloudQueue(tracks, index, instanceIds);
+    if (!selection?.tracks.length) return;
+    ({ tracks, index, instances: instanceIds } = selection);
     const timing = startPlaybackTiming('loadQueue');
     timing('request');
     if (useMultipleQueuesStore.getState().isSwitching) return;
@@ -925,6 +942,9 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   },
 
   startShuffled: async (tracks, context = "unknown", instanceIds?: string[]) => {
+    instanceIds = instanceIds?.filter((_, index) => isCloudTrackPlayable(tracks[index]));
+    tracks = tracks.filter(isCloudTrackPlayable);
+    if (!tracks.length) return;
     if (useMultipleQueuesStore.getState().isSwitching) return;
     const finishQueueEdit = beginActiveQueueEdit();
     try {
@@ -1044,6 +1064,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   },
 
   playSingleTrack: async (track, context = "unknown") => {
+    if (!isCloudTrackPlayable(track)) return;
     if (useMultipleQueuesStore.getState().isSwitching) return;
     const finishQueueEdit = beginActiveQueueEdit();
     try {
@@ -1129,6 +1150,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   },
 
   addToQueueNext: async (track) => {
+    if (!isCloudTrackPlayable(track)) return;
     if (useMultipleQueuesStore.getState().isSwitching) return;
     const finishQueueEdit = beginActiveQueueEdit();
     try {
@@ -1162,6 +1184,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   },
 
   addToQueueEnd: async (track) => {
+    if (!isCloudTrackPlayable(track)) return;
     if (useMultipleQueuesStore.getState().isSwitching) return;
     const finishQueueEdit = beginActiveQueueEdit();
     try {
@@ -1204,6 +1227,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   },
 
   addMultipleToQueueNext: async (tracks) => {
+    tracks = tracks.filter(isCloudTrackPlayable);
     if (useMultipleQueuesStore.getState().isSwitching) return;
     const finishQueueEdit = beginActiveQueueEdit();
     try {
@@ -1238,6 +1262,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   },
 
   addMultipleToQueueEnd: async (tracks) => {
+    tracks = tracks.filter(isCloudTrackPlayable);
     if (useMultipleQueuesStore.getState().isSwitching) return;
     const finishQueueEdit = beginActiveQueueEdit();
     try {
@@ -1556,7 +1581,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
         playbackContext: player.playbackContext, isShuffleEnabled: player.isShuffleEnabled,
         shuffleOriginalQueue: player.shuffleOriginalQueue, userQueueSize: player.userQueueSize,
         playbackSpeed: player.playbackSpeed, playbackPitch: player.playbackPitch, isVinylModeEnabled: player.isVinylModeEnabled, repeatMode };
-      storage.set(PERSISTENCE_KEY, JSON.stringify(session));
+      storage.set(PERSISTENCE_KEY, serializeQueueSession(session));
       storage.set('@player_position', progress.position); storage.set('@player_accumulated', accumulatedTime);
       latest.saveSession(queueId, session);
     } catch (error) {
@@ -1598,7 +1623,11 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
       const accumulatedTime = session?.accumulatedTime ?? (multiple.isSwitching ? savedAccumulated : storage.getNumber('@player_accumulated')) ?? 0;
 
       // 1. Rehidratar el motor nativo de TrackPlayer
-      await replacePlaybackQueue(queue);
+      const [restoredQueue, restoredShuffle] = await Promise.all([
+        hydrateCloudQueue(queue),
+        hydrateCloudQueue(shuffleOriginalQueue ?? []),
+      ]);
+      await replacePlaybackQueue(restoredQueue);
       timing('native-replaced');
       set({ playbackSpeed: playbackSpeed ?? 1.0, playbackPitch: playbackPitch ?? 1.0,
         isVinylModeEnabled: isVinylModeEnabled ?? true });
@@ -1636,7 +1665,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
         activeTrackInstanceId,
         playbackContext: playbackContext ?? null,
         isShuffleEnabled: isShuffleEnabled ?? false,
-        shuffleOriginalQueue: shuffleOriginalQueue ?? [],
+        shuffleOriginalQueue: restoredShuffle,
         userQueueSize: userQueueSize ?? 0,
         playbackSpeed: playbackSpeed ?? 1.0,
         playbackPitch: playbackPitch ?? 1.0,
@@ -1800,12 +1829,12 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
     }
   },
 
-  handleDeletedEntities: async (trackIds, albumIds, artistIds) => {
+  handleDeletedEntities: async (trackIds, albumIds, artistIds, preserveRecents) => {
     removeDeletedTracksFromInactiveQueues(trackIds);
     try {
       const state = get();
       let shouldUpdateRecents = false;
-      const newRecentMedia = state.recentMedia.filter(item => {
+      const newRecentMedia = preserveRecents ? state.recentMedia : state.recentMedia.filter(item => {
         if (item.type === 'track' && trackIds.includes(item.id)) return false;
         if (item.type === 'album' && albumIds.includes(item.id)) return false;
         if (item.type === 'artist' && artistIds.includes(item.id)) return false;
@@ -1846,7 +1875,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
 
       if (isActiveTrackDeleted || isAnyQueueTrackDeleted) {
         // Si alguna canción se ha eliminado y está en reproducción o en la cola, parar la reproducción
-        await TrackPlayer.pause().catch(() => { });
+        if (!preserveRecents || isActiveTrackDeleted) await TrackPlayer.pause().catch(() => { });
 
         if (isActiveTrackDeleted) {
           // Current track deleted -> clear queue and stop

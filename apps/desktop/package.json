@@ -1,6 +1,6 @@
 {
   "name": "@mmplayer/desktop",
-  "version": "3.0.0-beta.1",
+  "version": "3.1.0-beta.1",
   "private": true,
   "type": "module",
   "main": "build/main.cjs",

@@ -39,6 +39,15 @@ it('rejects invalid categories instead of falling back to the entire library', a
     await expect(autoTracks('invalid:abc')).rejects.toThrow('Unknown media category');
 });
 
+it('excludes remote tracks from browsing and search', async () => {
+    tables.tracks = [
+        { id: 'local', title: 'Song', fileUrl: 'file:///local' },
+        { id: 'cloud', title: 'Song', fileUrl: 'mmplayer-remote://track/cloud', sourceId: 'source' },
+    ];
+    expect((await autoTracks('tracks')).tracks.map(track => track.id)).toEqual(['local']);
+    expect((await AndroidAutoCatalog.search('Song')).map(item => item.id)).toEqual(['track:local']);
+});
+
 it('shows all saved queues using their custom names', async () => {
     const slots = useMultipleQueuesStore.getState().slots.map((slot, index) => ({ ...slot, name: index === 2 ? 'Road trip' : '' }));
     useMultipleQueuesStore.setState({ slots });

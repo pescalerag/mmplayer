@@ -2,36 +2,16 @@ import { createReadStream } from "node:fs";
 import { stat } from "node:fs/promises";
 import { extname } from "node:path";
 import { Readable } from "node:stream";
+import { parseByteRange } from "../../../../packages/core/src/byteRange";
 
-export function parseByteRange(
-  header: string | null,
-  size: number,
-): { start: number; end: number } | null {
-  if (!header) return null;
-  const match = /^bytes=(\d*)-(\d*)$/.exec(header);
-  if (!match || (!match[1] && !match[2]) || size === 0)
-    throw Error("Invalid range");
-  const start = match[1]
-    ? Number(match[1])
-    : Math.max(0, size - Number(match[2]));
-  const end =
-    match[1] && match[2] ? Math.min(Number(match[2]), size - 1) : size - 1;
-  if (
-    !Number.isSafeInteger(start) ||
-    !Number.isSafeInteger(end) ||
-    start < 0 ||
-    start > end ||
-    start >= size
-  )
-    throw Error("Invalid range");
-  return { start, end };
-}
+export { parseByteRange };
 export async function mediaResponse(
   request: Request,
   locate: (
     id: string,
     kind: "track" | "cover" | "asset",
   ) => Promise<string | null>,
+  locateRemote?: (id: string) => Promise<Response>,
 ): Promise<Response> {
   const url = new URL(request.url);
   if (
@@ -60,7 +40,10 @@ export async function mediaResponse(
     return new Response(null, { status: 404 });
   }
   const path = await locate(id, url.hostname as "track" | "cover" | "asset");
-  if (!path) return new Response(null, { status: 404 });
+  if (!path) {
+    if (url.hostname === "track" && locateRemote) return locateRemote(id);
+    return new Response(null, { status: 404 });
+  }
   try {
     const { size } = await stat(path);
     let range;

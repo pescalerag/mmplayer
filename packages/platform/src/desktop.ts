@@ -1,3 +1,5 @@
+import type { CloudCommand, CloudCover, CloudPage, CloudSource } from "../../core/src/cloudLibrary";
+
 /** Only serializable data crosses the desktop process boundary. */
 export interface LibraryTrack {
   id: string;
@@ -10,6 +12,8 @@ export interface LibraryTrack {
   cover: string | null;
   fileUrl: string;
   available: boolean;
+  sourceId?: string | null;
+  remoteId?: string | null;
   isFavorite: boolean;
   rating: number | null;
   genre: string | null;
@@ -122,6 +126,7 @@ export type FileSystemRequest =
   | { op: "writeString"; uri: string; contents: string; encoding?: "utf8" | "base64" }
   | { op: "download"; url: string; uri: string };
 export interface DesktopCommands {
+  cloud: { input: CloudCommand; output: CloudCover | CloudPage | CloudSource | CloudSource[] | boolean | null | void };
   repairCollaborators: { input: undefined; output: number };
   captureCard: { input: { html: string; width: number; height: number; outputWidth: number; outputHeight: number; format: "png" | "jpg" | "jpeg"; quality: number }; output: string };
   saveFile: { input: { uri: string; name: string }; output: boolean };
@@ -216,6 +221,7 @@ export interface DesktopBridge {
   ): () => void;
 }
 export const desktopCommands: readonly Command[] = [
+  "cloud",
   "captureCard",
   "saveFile",
   "importMusicZip",

@@ -9,14 +9,8 @@ import { AppTabType, useSettingsStore } from '../../store/useSettingsStore';
 import { saveSettingsAndRestart } from '../../utils/restartHelper';
 import { DraggableTabItem } from '@/components/common/DraggableTabItem';
 import { useAppTheme } from '@/hooks/useAppTheme';
+import { APP_TABS as ALL_TABS } from '../../../packages/core/src/appTabs';
 
-const ALL_TABS: { id: AppTabType, labelKey: string, icon: any }[] = [
-  { id: 'Inicio', labelKey: 'navigation.home', icon: 'home' },
-  { id: 'Biblioteca', labelKey: 'navigation.library', icon: 'library' },
-  { id: 'Buscar', labelKey: 'navigation.search', icon: 'search' },
-  { id: 'Etiquetas', labelKey: 'navigation.tags', icon: 'pricetags' },
-  { id: 'Actividad', labelKey: 'navigation.activity', icon: 'stats-chart' },
-];
 
 export default function AppTabsOrderSheet() {
   const { t } = useTranslation();
@@ -24,19 +18,18 @@ export default function AppTabsOrderSheet() {
   const { close: closeSheet } = useSheetProps('app-tabs-order');
   const { appTabsOrder, initialAppRoute } = useSettingsStore();
 
-  const [data, setData] = useState(ALL_TABS);
+  const [data, setData] = useState<(typeof ALL_TABS)[number][]>([...ALL_TABS]);
   const [selectedInitial, setSelectedInitial] = useState<AppTabType>(initialAppRoute);
   const [isRestarting, setIsRestarting] = useState(false);
 
   // Sync initially
   useEffect(() => {
     const ordered = appTabsOrder.map(tabId => ALL_TABS.find(t => t.id === tabId)!).filter(Boolean);
-    const missing = ALL_TABS.filter(t => !appTabsOrder.includes(t.id));
-    setData([...ordered, ...missing]);
+    setData(ordered);
     setSelectedInitial(initialAppRoute);
   }, [appTabsOrder, initialAppRoute]);
 
-  const onDragEnd = ({ data }: { data: typeof ALL_TABS }) => {
+  const onDragEnd = ({ data }: { data: (typeof ALL_TABS)[number][] }) => {
     setData(data);
   };
 
@@ -52,7 +45,7 @@ export default function AppTabsOrderSheet() {
     closeSheet();
   };
 
-  const renderItem = ({ item, drag, isActive }: RenderItemParams<typeof ALL_TABS[0]>) => {
+  const renderItem = ({ item, drag, isActive }: RenderItemParams<(typeof ALL_TABS)[number]>) => {
     return (
       <DraggableTabItem
         icon={item.icon}

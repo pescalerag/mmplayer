@@ -32,6 +32,7 @@ import { Q } from "@nozbe/watermelondb";
 import { sanitizedRaw } from "@nozbe/watermelondb/RawRecord";
 import SQLiteAdapter from "@nozbe/watermelondb/adapters/sqlite";
 import { createLibraryDatabase, mySchema, myMigrations } from "@mmplayer/data";
+import { localOrigin } from "../../../../src/database/localOrigin";
 import { createPlaylistService } from "@mmplayer/data/playlists";
 import {
   createPlaybackTagSnapshotService,
@@ -501,7 +502,7 @@ export class DesktopLibrary {
   }
   async repairCollaborators(): Promise<number> {
     await this.ready;
-    const tracks = await this.database.get<Track>("tracks").query().fetch();
+    const tracks = await this.database.get<Track>("tracks").query(localOrigin).fetch();
     const artists = this.database.get<Artist>("artists");
     const credits = this.database.get<TrackCollaborator>("track_collaborators");
     const artistMap = new Map((await artists.query().fetch()).map(artist => [identity(artist.storedName), artist]));
@@ -628,9 +629,9 @@ export class DesktopLibrary {
     };
     this.notify("scan", { ...progress });
     const [tracks, artists, albums] = await Promise.all([
-      this.database.get<Track>("tracks").query().fetch(),
+      this.database.get<Track>("tracks").query(localOrigin).fetch(),
       this.database.get<Artist>("artists").query().fetch(),
-      this.database.get<Album>("albums").query().fetch(),
+      this.database.get<Album>("albums").query(localOrigin).fetch(),
     ]);
     const trackMap = new Map(tracks.map((track) => [track.id, track]));
     const artistMap = new Map(
@@ -955,10 +956,12 @@ export class DesktopLibrary {
         albumId: track.album.id,
         duration: track.duration,
         fileUrl: `mmplayer-media://track/${encodeURIComponent(track.id)}`,
-        available: entry?.available === true,
+        available: track.sourceId ? !track.remoteUnavailable : entry?.available === true,
+        sourceId: track.sourceId,
+        remoteId: track.remoteId,
         cover: entry?.cover
           ? `mmplayer-media://cover/${encodeURIComponent(track.id)}`
-          : null,
+          : track.sourceId ? album?.coverUrl ?? null : null,
         isFavorite: track.isFavorite,
         rating: track.rating,
         genre: track.genre,
@@ -1077,6 +1080,13 @@ export class DesktopLibrary {
     }
     return null;
   }
+  async remoteTrack(id: string): Promise<{ sourceId: string; remoteId: string } | null> {
+    await this.ready;
+    const track = await this.database.get<Track>("tracks").find(id).catch(() => null);
+    if (!track?.sourceId || !track.remoteId || track.remoteUnavailable) return null;
+    return { sourceId: track.sourceId, remoteId: track.remoteId };
+  }
+
   async mediaPath(
     id: string,
     kind: "track" | "cover" | "asset",

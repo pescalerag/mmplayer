@@ -9,6 +9,13 @@ parentPort!.on(
   "message",
   (message: { id: number; command: string; input?: unknown }) => {
     // Audio range requests must not wait behind an entire library scan.
+    if (message.command === "remoteTrack") {
+      void library.remoteTrack(message.input as string).then(
+        (value) => parentPort!.postMessage({ id: message.id, value }),
+        (error) => parentPort!.postMessage({ id: message.id, error: String(error) }),
+      );
+      return;
+    }
     if (message.command === "cancelMetadata") {
       const batchId = (message.input as { batchId?: unknown } | undefined)
         ?.batchId;

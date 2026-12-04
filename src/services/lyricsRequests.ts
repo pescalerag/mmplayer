@@ -28,7 +28,7 @@ export async function requestLyrics(track: Track): Promise<string | null> {
         const title = encodeURIComponent(track.title);
         const artist = encodeURIComponent(await resolveArtistName(track));
         const response = await fetch(`https://lrclib.net/api/get?track_name=${title}&artist_name=${artist}`, {
-            headers: { 'User-Agent': 'MMPlayer V3.0.0 (https://github.com/pescalerag/mmplayer)' },
+            headers: { 'User-Agent': 'MMPlayer V3.1.0 (https://github.com/pescalerag/mmplayer)' },
             signal: controller.signal,
         });
 

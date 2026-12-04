@@ -5,18 +5,13 @@ import DraggableFlatList, { RenderItemParams } from 'react-native-draggable-flat
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { Ionicons } from '@expo/vector-icons';
 import { useSheetProps } from '@/hooks/useSheetProps';
-import { LibraryTabType, useSettingsStore } from '../../store/useSettingsStore';
+import { useSettingsStore } from '../../store/useSettingsStore';
+import { LIBRARY_TABS } from '../../../packages/core/src/appTabs';
 import { saveSettingsAndRestart } from '../../utils/restartHelper';
 import { DraggableTabItem } from '@/components/common/DraggableTabItem';
 import { useAppTheme } from '@/hooks/useAppTheme';
 
-const ALL_TABS: { id: LibraryTabType, labelKey: string, icon: any }[] = [
-  { id: 'albums', labelKey: 'library.albums', icon: 'albums' },
-  { id: 'playlists', labelKey: 'library.playlists', icon: 'list' },
-  { id: 'artists', labelKey: 'library.artists', icon: 'people' },
-  { id: 'folders', labelKey: 'library.folders', icon: 'folder' },
-  { id: 'tracks', labelKey: 'library.songs', icon: 'musical-notes' },
-];
+type LibraryTab = typeof LIBRARY_TABS[number];
 
 export default function LibraryTabsOrderSheet() {
   const { t } = useTranslation();
@@ -25,17 +20,15 @@ export default function LibraryTabsOrderSheet() {
   const { close: closeSheet } = useSheetProps('library-tabs-order');
   const { libraryTabsOrder } = useSettingsStore();
 
-  const [data, setData] = useState(ALL_TABS);
+  const [data, setData] = useState<LibraryTab[]>([...LIBRARY_TABS]);
   const [isRestarting, setIsRestarting] = useState(false);
 
   // Sync initially
   useEffect(() => {
-    const ordered = libraryTabsOrder.map(tabId => ALL_TABS.find(t => t.id === tabId)!).filter(Boolean);
-    const missing = ALL_TABS.filter(t => !libraryTabsOrder.includes(t.id));
-    setData([...ordered, ...missing]);
+    setData(libraryTabsOrder.flatMap(id => LIBRARY_TABS.filter(tab => tab.id === id)));
   }, [libraryTabsOrder]);
 
-  const onDragEnd = ({ data }: { data: typeof ALL_TABS }) => {
+  const onDragEnd = ({ data }: { data: LibraryTab[] }) => {
     setData(data);
   };
 
@@ -50,7 +43,7 @@ export default function LibraryTabsOrderSheet() {
     closeSheet();
   };
 
-  const renderItem = ({ item, drag, isActive }: RenderItemParams<typeof ALL_TABS[0]>) => {
+  const renderItem = ({ item, drag, isActive }: RenderItemParams<LibraryTab>) => {
     return (
       <DraggableTabItem
         icon={item.icon}

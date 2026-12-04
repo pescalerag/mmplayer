@@ -15,6 +15,13 @@ export default class Track extends Model {
     @text('title') title: string;
     @text('normalized_title') normalizedTitle: string;
     @text('file_url') fileUrl: string;
+    @field('source_id') sourceId: string | null;
+    @field('remote_id') remoteId: string | null;
+    @field('remote_folder_id') remoteFolderId: string | null;
+    @field('remote_folder_name') remoteFolderName: string | null;
+    @field('remote_format') remoteFormat: string | null;
+    @field('remote_revision') remoteRevision: string | null;
+    @field('remote_unavailable') remoteUnavailable: boolean | null;
     @field('duration') duration: number;
     @field('is_favorite') isFavorite: boolean;
     @field('track_number') trackNumber: number | null;

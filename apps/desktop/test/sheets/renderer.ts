@@ -238,7 +238,7 @@ async function runActions(inventory) {
   await finalActions(test);
   // Every discovered control is accounted for, including icon-only controls.
   for(const [sheet,labels] of Object.entries({
-    'library-tabs-order':['Confirmar y Reiniciar'], 'app-tabs-order':['Inicio','Biblioteca','Buscar','Etiquetas','Actividad','Confirmar y Reiniciar'],
+    'library-tabs-order':['Nube','Confirmar y Reiniciar'], 'app-tabs-order':['Inicio','Biblioteca','Buscar','Etiquetas','Actividad','Confirmar y Reiniciar'],
     'home-sections':['Listo'],'metadata-editor':['Guardar'],'advanced-tag-search':['Buscar'],'notification-settings':['Guardar preferencias'],
     'sort-modal':['Ordenar por','Todos','Sí','No','Duración','Valoración','Género','Formatos','Limpiar filtros','Aplicar'],
     'clear-queue':['Borrar contexto'],
@@ -531,7 +531,7 @@ window.__runSheetAudit = async () => {
     const screen = name => document.querySelector(`[data-testid="mobile-screen-${name}"]`);
     const selected = tab => document.querySelector(`[data-testid="library-tab-${tab}"][aria-selected="true"]`);
     try {
-      useSettingsStore.setState({ libraryTabsOrder: ['folders', 'tracks', 'artists', 'playlists', 'albums'], homeSectionsVisibility: { ...homeSectionsVisibility, top_rated_albums: true } });
+      useSettingsStore.setState({ libraryTabsOrder: ['folders', 'tracks', 'artists', 'playlists', 'albums', 'cloud'], homeSectionsVisibility: { ...homeSectionsVisibility, top_rated_albums: true } });
       await database.write(() => track.update(row => { row.rating = 5; }));
       await reset();
       const viewAll = () => screen('Home') && buttons(screen('Home')).find(el => label(el) === i18n.t('album_ranking.view_all') && el.parentElement.textContent.includes(i18n.t('home.top_rated_albums')));
@@ -571,7 +571,10 @@ window.__runSheetAudit = async () => {
     await test(type, 'Abrir y mostrar contenido', async () => {
       const root = await open(type);
       if (type === 'queue') { assert(document.querySelector('[data-testid="desktop-queue-sheet"]'), 'Cola de escritorio no visible'); return 'Se abre DesktopQueuePanel'; }
-      if (type === 'local-cast') { assert(root && clean(root.innerText), 'LocalCast no se renderiza en DesktopSheetHost'); return; }
+      if (type === 'local-cast') {
+        assert(!root && ui.useUIStore.getState().activeSheet !== 'local-cast', 'Escritorio abrió la sheet nativa de LocalCast');
+        return 'Escritorio descarta la sheet de LocalCast, disponible en Android';
+      }
       assert(root && clean(root.innerText), 'Sheet vacía o no registrada');
       inventory.push({ type, text: clean(root.innerText), controls: buttons(root).map((el,i) => ({ i, label:label(el), tag:el.tagName, role:el.getAttribute('role'), disabled:!!el.disabled || el.getAttribute('aria-disabled') === 'true', type:el.type })) });
       return `${buttons(root).length} controles encontrados`;
@@ -586,6 +589,56 @@ window.__runSheetAudit = async () => {
   await runLyricsLayout({test,reset,wait,until,assert,models});
   await runMissingAndDetails({test,reset,wait,until,assert,models,buttons,label,specs});
   await runSidebarNavigation({test,reset,wait,until,assert});
+  await test('sidebar-navigation', 'Nube usa el tema activo en una vista estrecha', async () => {
+    const { userTier, activeAppTheme } = useSettingsStore.getState();
+    const cloud = () => document.querySelector('[data-testid="cloud-screen"]');
+    await reset();
+    try {
+      document.querySelector('.sidebar nav [data-sidebar-icon^="library"]').closest('button').click();
+      const cloudTab = () => document.querySelector('[data-testid="library-tab-cloud"]');
+      await until(cloudTab, 'Falta la píldora Nube');
+      cloudTab().click();
+      await until(cloud, 'Falta la vista Nube');
+      const root = cloud();
+      const driveGuide = root.querySelector('[data-testid="cloud-guide-drive"]');
+      const serverGuide = root.querySelector('[data-testid="cloud-guide-server"]');
+      assert(root.textContent.includes(i18n.t('cloud.setup_guide')) &&
+        driveGuide?.textContent.includes(i18n.t('cloud.guide.key')) &&
+        serverGuide?.textContent.includes(i18n.t('cloud.guide.server')), 'Falta la guía de conexión dentro de Nube');
+      root.style.width = '320px';
+      const screenshots = [...root.querySelectorAll('[data-testid^="cloud-guide-shot-"]')];
+      assert(screenshots.length === 4, 'Faltan capturas en la guía');
+      await until(() => screenshots.every(shot => {
+        const image = shot instanceof HTMLImageElement ? shot : shot.querySelector('img');
+        return image?.complete && image.naturalWidth > 0 && shot.getBoundingClientRect().width <= root.clientWidth;
+      }), 'Las capturas WebP no cargan o se salen del panel estrecho');
+      const control = key => [...root.querySelectorAll('[aria-label]')].find(el => el.getAttribute('aria-label') === i18n.t(key));
+      const fields = () => [control('cloud.server_url'), control('cloud.token')];
+      for (const [theme, accent, inset] of [
+        ['legendary', 'rgb(201, 170, 100)', 'rgb(16, 31, 24)'],
+        ['retro', 'rgb(255, 154, 75)', 'rgb(11, 12, 14)'],
+      ]) {
+        useSettingsStore.setState({ userTier: 'VIP', activeAppTheme: theme });
+        await until(() => getComputedStyle(control('cloud.connect')).backgroundColor === accent
+          && getComputedStyle(fields()[0]).backgroundColor === inset, 'Los controles de Nube no reflejan el tema ' + theme);
+        const server = control('cloud.server_setup');
+        assert(server.getAttribute('aria-selected') === 'true' && getComputedStyle(server).borderTopColor === accent, 'Falta el acento del proveedor activo');
+      }
+      assert(fields()[1].type === 'password', 'La credencial dejó de estar oculta');
+      const drive = control('cloud.drive_setup');
+      drive.click();
+      await until(() => drive.getAttribute('aria-selected') === 'true' && control('cloud.drive_url'), 'No cambia al formulario de Drive');
+      for (const control of root.querySelectorAll('input,[role="button"]')) {
+        const { left, right, height } = control.getBoundingClientRect();
+        assert(height >= 48 && left >= root.getBoundingClientRect().left && right <= root.getBoundingClientRect().right + 1,
+          'Control de Nube fuera de los 320 px o con área táctil insuficiente');
+      }
+    } finally {
+      cloud()?.style.removeProperty('width');
+      useSettingsStore.setState({ userTier, activeAppTheme });
+      await reset();
+    }
+  });
   await runDiscordPresence({test,reset,wait,until,assert});
   await runContextMenus({test,reset,wait,until,assert,models,menu,buttons,label});
   await runDesktopSettings({test,reset,wait,until,assert,menu,buttons,label});

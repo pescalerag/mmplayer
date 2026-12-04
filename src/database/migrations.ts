@@ -4,6 +4,7 @@ import {
   createTable,
   schemaMigrations,
 } from "@nozbe/watermelondb/Schema/migrations";
+import { remoteMediaColumns, remoteTrackColumns, sourceColumn } from "./schema";
 
 export const myMigrations = schemaMigrations({
   migrations: [
@@ -246,6 +247,17 @@ export const myMigrations = schemaMigrations({
       steps: [addColumns({ table: 'tracks', columns: [
         { name: 'skip_segments', type: 'string', isOptional: true },
       ] })],
+    },
+    {
+      toVersion: 24,
+      steps: [
+        addColumns({ table: 'tracks', columns: remoteTrackColumns }),
+        addColumns({ table: 'albums', columns: [sourceColumn] }),
+      ],
+    },
+    {
+      toVersion: 25,
+      steps: [addColumns({ table: 'tracks', columns: remoteMediaColumns })],
     },
   ],
 });

@@ -6,7 +6,7 @@ export async function runSidebarNavigation({test,reset,wait,until,assert}) {
     try {
       await reset();
       // Earlier tests intentionally persist a custom tab order. Verify the same
-      // six mobile icons in the user's current order, rather than assume default.
+      // visible icons in the user's current order, rather than assume default.
       const orderedIcons=[...document.querySelectorAll('.sidebar nav button')].map(button=>button.querySelector('[data-sidebar-icon]').dataset.sidebarIcon.replace(/-outline$/,''));
       assert(JSON.stringify([...orderedIcons].sort())===JSON.stringify([...icons].sort()),'Faltan iconos de navegacion movil');
       for(const width of [900,1600]){
@@ -29,7 +29,23 @@ export async function runSidebarNavigation({test,reset,wait,until,assert}) {
         }
       }
       const id='sidebar-mobile';console.log('SHEET_PIXEL '+JSON.stringify({id,x:10,y:100}));await until(()=>window.__sheetPixel?.id===id,'No captura navegacion');
-      return 'Seis pestañas: Ionicons de movil, variantes activas/inactivas y seleccion morada sin borde a todo el ancho; 900/1600px, zoom 70/100/130%';
+      return 'Seis secciones con iconos de movil y seleccion a todo el ancho a 900 y 1600 px, zoom 70/100/130%';
     } finally {const id='sidebar-restore';console.log('SHEET_SIZE '+JSON.stringify({id,restore:true}));await until(()=>window.__sheetSizeDone===id,'No restaura ventana');await window.mmplayer.invoke('preferences',prefs);await reset();}
   },20000);
+  await test('sidebar-navigation', 'Nube en Tu biblioteca', async () => {
+    await reset();
+    try {
+      document.querySelector('.sidebar nav [data-sidebar-icon^="library"]').closest('button').click();
+      const cloudTab = () => document.querySelector('[data-testid="library-tab-cloud"]');
+      await until(() => cloudTab(), 'Falta la píldora Nube en Tu biblioteca');
+      cloudTab().click();
+      await until(() => cloudTab().getAttribute('aria-selected') === 'true'
+        && document.querySelector('[data-testid="cloud-screen"]'), 'Nube no se abre dentro de Tu biblioteca');
+      assert(document.querySelector('.sidebar .selected-nav [data-sidebar-icon="library"]'), 'Tu biblioteca debe seguir seleccionada');
+      document.querySelector('[data-testid="library-tab-tracks"]').click();
+      await until(() => cloudTab().getAttribute('aria-selected') === 'false', 'No vuelve a Canciones');
+    } finally {
+      await reset();
+    }
+  });
 }

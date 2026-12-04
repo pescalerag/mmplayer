@@ -2,6 +2,7 @@ import { observeScreenData } from '../../utils/observeScreenData';
 import { InvisibleScreenContent } from '../../components/layouts/InvisibleScreenContent';
 import { openAlbumMenu, openFolderMenu } from '@/store/useUIStore';
 import { Ionicons } from '@expo/vector-icons';
+import { libraryFolderQuery, trackFolderPath } from '@/utils/libraryFolder';
 import { Q } from '@nozbe/watermelondb';
 import withObservables from '@nozbe/with-observables';
 import { of } from 'rxjs';
@@ -291,8 +292,7 @@ function FolderDetailContentBase({ folderPath, folderName: passedFolderName, raw
     const tracks = useMemo(() => {
         const filtered = rawTracks.filter(t => {
             if (excludedSongs.includes(t.fileUrl)) return false;
-            const lastSlash = t.fileUrl.lastIndexOf('/');
-            return lastSlash !== -1 && t.fileUrl.substring(0, lastSlash) === folderPath;
+            return trackFolderPath(t) === folderPath;
         });
 
         return filtered.sort((a, b) => {
@@ -413,7 +413,7 @@ function FolderDetailContentBase({ folderPath, folderName: passedFolderName, raw
 
 const EnhancedFolderDetailContent = withObservables(['folderPath'], ({ folderPath }: { folderPath: string }) => ({
     data: observeScreenData(() => database.collections.get<Track>('tracks')
-        .query(Q.where('file_url', Q.like(`${folderPath}%`))).observeWithColumns(['title', 'duration', 'rating', 'file_url'])),
+        .query(...libraryFolderQuery(folderPath)).observeWithColumns(['title', 'duration', 'rating', 'file_url'])),
 }))(function LoadedFolderDetail({ data, folderPath, folderName }: { data?: Track[]; folderPath: string; folderName: string }) {
     return <InvisibleScreenContent ready={!!data}>
         <FolderDetailContentBase rawTracks={data ?? []} folderPath={folderPath} folderName={folderName} isLoadingContent={!data} />

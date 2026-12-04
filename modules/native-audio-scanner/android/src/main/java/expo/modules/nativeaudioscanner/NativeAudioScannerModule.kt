@@ -27,6 +27,8 @@ import android.os.Build
 import android.os.Environment
 import android.os.StatFs
 import org.jaudiotagger.audio.AudioFileIO
+import org.jaudiotagger.audio.flac.FlacInfoReader
+import org.jaudiotagger.audio.flac.FlacTagReader
 import org.jaudiotagger.tag.FieldKey
 import org.jaudiotagger.tag.images.AndroidArtwork
 import expo.modules.kotlin.Promise
@@ -1125,14 +1127,23 @@ class NativeAudioScannerModule : Module() {
       Base64.encodeToString(buffer, Base64.NO_WRAP)
     }
 
-    AsyncFunction("readMetadata") { filePath: String ->
+    AsyncFunction("readMetadata") { filePath: String, includeArtwork: Boolean? ->
       val path = if (filePath.startsWith("file://")) filePath.substring(7) else filePath
       val file = File(path)
       if (!file.exists()) throw Exception("Archivo no encontrado: $path")
 
       try {
-        val audioFile = AudioFileIO.read(file)
-        val tag = audioFile.tag
+        val (tag, header) = if (includeArtwork == true && file.extension.equals("flac", ignoreCase = true)) {
+          // A Drive import supplies only FLAC metadata blocks, which can be shorter than a full audio file.
+          RandomAccessFile(file, "r").use { input ->
+            val info = FlacInfoReader().read(input)
+            input.seek(0)
+            FlacTagReader().read(input) to info
+          }
+        } else {
+          val audioFile = AudioFileIO.read(file)
+          audioFile.tag to audioFile.audioHeader
+        }
         val title = tag?.getFirst(FieldKey.TITLE) ?: ""
         val artist = tag?.getFirst(FieldKey.ARTIST) ?: ""
         val album = tag?.getFirst(FieldKey.ALBUM) ?: ""
@@ -1142,7 +1153,7 @@ class NativeAudioScannerModule : Module() {
         val albumArtist = tag?.getFirst(FieldKey.ALBUM_ARTIST) ?: ""
         val discNumber = tag?.getFirst(FieldKey.DISC_NO) ?: ""
 
-        mapOf(
+        val result = mutableMapOf<String, Any>(
           "title" to title,
           "artist" to artist,
           "album" to album,
@@ -1152,6 +1163,22 @@ class NativeAudioScannerModule : Module() {
           "albumArtist" to albumArtist,
           "discNumber" to discNumber
         )
+        if (includeArtwork == true) {
+          result["duration"] = header.trackLength
+          val artwork = tag?.firstArtwork
+          val type = artwork?.mimeType
+          val data = artwork?.binaryData
+          if (type in listOf("image/jpeg", "image/png", "image/webp") && data != null && data.isNotEmpty() && data.size <= 2 * 1024 * 1024) {
+            val hash = java.security.MessageDigest.getInstance("SHA-256")
+            hash.update(type!!.toByteArray(Charsets.UTF_8))
+            result["cloudCover"] = mapOf(
+              "id" to hash.digest(data).joinToString("") { "%02x".format(it) },
+              "type" to type,
+              "base64" to Base64.encodeToString(data, Base64.NO_WRAP)
+            )
+          }
+        }
+        result
       } catch (e: Exception) {
         mapOf(
           "title" to "",

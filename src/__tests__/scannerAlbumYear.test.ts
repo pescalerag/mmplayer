@@ -1,5 +1,6 @@
 import { ScannerService } from '../services/ScannerService';
 import { database } from '../database';
+import { localOrigin } from '../database/localOrigin';
 import { getAudioFiles } from '../../modules/native-audio-scanner';
 import { useSyncStore } from '../store/useSyncStore';
 import { useSettingsStore } from '../store/useSettingsStore';
@@ -28,10 +29,14 @@ async function rescan(year: number | null, options: { created?: boolean; pending
   const track: any = { id: 'song', title: 'Song', fileUrl: 'file:///music/song.mp3', lastModified: 1, genre: 'Rock', replayGain: null, replayPeak: null,
     album: { set: jest.fn() }, artist: { set: jest.fn() }, _raw: { id: 'song', album_id: 'album', artist_id: 'artist' } };
   track.prepareUpdate = jest.fn(callback => { callback(track); return { kind: 'track' }; });
-  const records: Record<string, any[]> = { tracks: [track], albums: [album], artists: [artist] };
+  const remoteTrack = { ...track, id: 'remote-track', sourceId: 'server', prepareUpdate: jest.fn() };
+  const remoteAlbum = { ...album, id: 'remote-album', sourceId: 'server', prepareUpdate: jest.fn() };
+  const records: Record<string, any[]> = { tracks: [track, remoteTrack], albums: [album, remoteAlbum], artists: [artist] };
   (database.collections.get as jest.Mock).mockImplementation(table => ({
     query: (...clauses: any[]) => ({
-      fetch: async () => clauses.length ? [] : records[table] ?? [],
+      fetch: async () => clauses.every(clause => clause === localOrigin)
+        ? (records[table] ?? []).filter(record => !clauses.includes(localOrigin) || !record.sourceId)
+        : [],
       unsafeFetchRaw: async () => (records[table] ?? []).map(record => record._raw),
     }),
     prepareCreate: (callback: (record: any) => void) => { options.onCreate?.(table); const record = { track: { set: jest.fn() }, artist: { set: jest.fn() } }; callback(record); return record; },
@@ -40,6 +45,8 @@ async function rescan(year: number | null, options: { created?: boolean; pending
     artist: options.legacyFallback ? null : 'Artist', album: options.legacyFallback ? null : 'Album',
     year, coverUrl: options.coverChanged ? 'file:///new-cover.jpg' : album.coverUrl, duration: 120, genre: 'Rock', lastModified: 1 }]);
   await ScannerService.syncLibrary(undefined, true, new Set([track.fileUrl]));
+  expect(remoteTrack.prepareUpdate).not.toHaveBeenCalled();
+  expect(remoteAlbum.prepareUpdate).not.toHaveBeenCalled();
   return album;
 }
 

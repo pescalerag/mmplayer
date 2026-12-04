@@ -1,5 +1,6 @@
 import { isUnknownArtist } from '../utils/libraryMetadata';
 import { getSafeFileName } from '../utils/safeDecode';
+import { isRemoteFolder, libraryFolderQuery } from '../utils/libraryFolder';
 import { Q } from '@nozbe/watermelondb';
 import i18n from "../constants/i18n";
 import { database } from "../database";
@@ -359,6 +360,10 @@ export const HistoryService = {
   },
 
   async resolveRecentFolder(id: string, title?: string): Promise<string | null> {
+    if (isRemoteFolder(id)) {
+      const count = await database.get<Track>('tracks').query(...libraryFolderQuery(id)).fetchCount();
+      return count > 0 ? id : null;
+    }
     const tracks = await database.get<Track>('tracks')
       .query(Q.where('file_url', Q.like(`${Q.sanitizeLikeString(id)}%`)))
       .fetch();

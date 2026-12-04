@@ -10,8 +10,10 @@ export function remapBackupTracks(incoming: BackupData, current: BackupData) {
   const artists = names(incoming, "artists", "name"), albums = names(incoming, "albums", "title");
   const localArtists = names(current, "artists", "name"), localAlbums = names(current, "albums", "title");
   const mapped = new Map<string, BackupRow>(), used = new Set<string>();
-  for (const row of incoming.tracks ?? []) {
-    const candidates = (current.tracks ?? []).filter(local => !used.has(local.id));
+  const importedLocal = (incoming.tracks ?? []).filter(row => !row.source_id);
+  const currentLocal = (current.tracks ?? []).filter(row => !row.source_id);
+  for (const row of importedLocal) {
+    const candidates = currentLocal.filter(local => !used.has(local.id));
     let matches = candidates.filter(local => local.file_url === row.file_url);
     if (matches.length !== 1) matches = candidates.filter(local => text(local.title) === text(row.title)
       && localArtists.get(String(local.artist_id)) === artists.get(String(row.artist_id))
@@ -27,5 +29,5 @@ export function remapBackupTracks(incoming: BackupData, current: BackupData) {
     if (table === "playback_history" && copy.item_type === "track") copy.item_id = mapped.get(String(copy.item_id))?.id ?? copy.item_id;
     return copy;
   })]));
-  return { data, matched: mapped.size, unmatched: (incoming.tracks ?? []).length - mapped.size };
+  return { data, matched: mapped.size, unmatched: importedLocal.length - mapped.size };
 }

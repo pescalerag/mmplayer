@@ -12,6 +12,19 @@ export interface EditableMetadata {
     discNumber?: string;
 }
 
+interface MetadataTarget {
+    fileUrl: string;
+    sourceId?: string | null;
+}
+
+export function canEditTrackFile(track: MetadataTarget): boolean {
+    return !track.sourceId && !track.fileUrl.startsWith('mmplayer-remote:');
+}
+
+export function assertEditableMetadataTargets(tracks: readonly MetadataTarget[]) {
+    if (!tracks.every(canEditTrackFile)) throw new Error('metadata_editor.read_only');
+}
+
 export function buildMetadataBatch(tracks: readonly { fileUrl: string }[], metadata: EditableMetadata, isBatchMode: boolean, autoNumberTracks = false): BatchMetadataItem[] {
         const batchList: BatchMetadataItem[] = [];
 

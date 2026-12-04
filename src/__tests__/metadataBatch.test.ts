@@ -1,6 +1,27 @@
-import { buildMetadataBatch } from '../utils/metadataBatch';
+import { assertEditableMetadataTargets, buildMetadataBatch } from '../utils/metadataBatch';
+import { MetadataEditorService } from '../services/MetadataEditorService';
+import { requestWritePermission, updateMetadataBatch } from '../../modules/native-audio-scanner';
+import type Track from '../database/models/Track';
+
+jest.mock('../services/ScannerService', () => ({ ScannerService: { syncLibrary: jest.fn() } }));
+jest.mock('../../modules/native-audio-scanner', () => ({
+  requestWritePermission: jest.fn(),
+  updateMetadataBatch: jest.fn(),
+}));
 
 describe('shared metadata edit planning', () => {
+  it('rejects a mixed write before any files are changed', () => {
+    const local = { fileUrl: 'file:///Music/Song.mp3' };
+    expect(() => assertEditableMetadataTargets([local])).not.toThrow();
+    expect(() => assertEditableMetadataTargets([local, { fileUrl: 'mmplayer-remote://track/id' }])).toThrow('metadata_editor.read_only');
+    expect(() => assertEditableMetadataTargets([{ fileUrl: 'mmplayer-media://track/id', sourceId: 'source' }])).toThrow('metadata_editor.read_only');
+  });
+  it('rejects edits to remote files before the Android permission or writer calls', async () => {
+    const track = { fileUrl: 'mmplayer-remote://track/id', sourceId: 'source' } as Track;
+    await expect(MetadataEditorService.saveMetadata([track], { title: 'Changed' }, false)).rejects.toThrow('metadata_editor.read_only');
+    expect(requestWritePermission).not.toHaveBeenCalled();
+    expect(updateMetadataBatch).not.toHaveBeenCalled();
+  });
   it('avoids file writes when no fields changed', () => {
     expect(buildMetadataBatch([{ fileUrl: 'file:///Music/Song.mp3' }], {}, false)).toEqual([]);
   });

@@ -1,4 +1,5 @@
 import { LyricsSyncService } from "../../../../../src/services/LyricsSyncService";
+import { filterCloudQueue, isCloudTrackPlayable } from '../../../../../src/store/useCloudAvailability';
 import { create } from "zustand";
 import { player } from "../player";
 import { database } from "./database";
@@ -142,15 +143,17 @@ const start = async (
   autoplay = true,
 ) => {
   const safeIdx = Math.max(0, Math.min(tracks.length - 1, index));
+  const selection = filterCloudQueue(tracks, safeIdx);
+  if (!selection?.tracks.length) return;
   usePlayerStore.setState({
     playbackContext: context,
-    activeTrack: tracks[safeIdx] ?? null,
+    activeTrack: selection.tracks[selection.index],
     isShuffleEnabled: false,
     isShuffling: false,
     shuffleOriginalQueue: [],
     userQueueSize: 0,
   });
-  await player.start(await resolveTracks(tracks), safeIdx, autoplay);
+  await player.start(await resolveTracks(selection.tracks), selection.index, autoplay);
   await usePlayerStore.getState().refreshRecentsFromDatabase();
 };
 
@@ -406,6 +409,7 @@ export const usePlayerStore = create<any>((set, get) => ({
   loadQueue: start,
   playSingleTrack: (track: Track, context = "") => start([track], 0, context),
   startShuffled: async (tracks: Track[], context = "") => {
+    tracks = tracks.filter(isCloudTrackPlayable);
     if (!tracks.length) return;
     const resolved = await resolveTracks(tracks);
     await player.startShuffled(
@@ -438,24 +442,24 @@ export const usePlayerStore = create<any>((set, get) => ({
   },
   addToQueue: async (tracks: Track[]) => {
     const { queueAddBehavior } = useSettingsStore.getState();
-    const resolved = await resolveTracks(tracks);
+    const resolved = await resolveTracks(tracks.filter(isCloudTrackPlayable));
     player.add(
       resolved,
       queueAddBehavior === "user_queue" ? "after-manual" : "context",
     );
   },
   addNext: async (tracks: Track[]) => {
-    const resolved = await resolveTracks(tracks);
+    const resolved = await resolveTracks(tracks.filter(isCloudTrackPlayable));
     player.add(resolved, true);
   },
   addToQueueNext: async (trackOrTracks: Track | Track[]) => {
     const list = Array.isArray(trackOrTracks) ? trackOrTracks : [trackOrTracks];
-    const resolved = await resolveTracks(list);
+    const resolved = await resolveTracks(list.filter(isCloudTrackPlayable));
     player.add(resolved, true);
   },
   addToQueueEnd: async (trackOrTracks: Track | Track[]) => {
     const list = Array.isArray(trackOrTracks) ? trackOrTracks : [trackOrTracks];
-    const resolved = await resolveTracks(list);
+    const resolved = await resolveTracks(list.filter(isCloudTrackPlayable));
     const { queueAddBehavior } = useSettingsStore.getState();
     player.add(
       resolved,
@@ -501,6 +505,7 @@ export const usePlayerStore = create<any>((set, get) => ({
     deletedTracks: string[] = [],
     deletedAlbums: string[] = [],
     deletedArtists: string[] = [],
+    preserveRecents = false,
   ) => {
     if (deletedTracks.length > 0) player.removeTracks(deletedTracks);
     const removedIds = new Set([
@@ -508,7 +513,7 @@ export const usePlayerStore = create<any>((set, get) => ({
       ...deletedAlbums,
       ...deletedArtists,
     ]);
-    if (removedIds.size > 0) {
+    if (removedIds.size > 0 && !preserveRecents) {
       set({
         recentMedia: get().recentMedia.filter(
           (item: any) => !removedIds.has(item.id),

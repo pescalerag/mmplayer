@@ -9,6 +9,7 @@ import { useSettingsStore } from '../../store/useSettingsStore';
 import { useToastStore } from '../../store/useToastStore';
 import { useMultiSelectStore } from '../../store/useMultiSelectStore';
 import { openQueueDestination, openMetadataEditor, openPlaylistSelector, openTagManagerForBatch, openCanvasManager } from '@/store/useUIStore';
+import { canEditTrackFile } from '@/utils/metadataBatch';
 import { database } from '../../database';
 import { ScannerService } from '../../services/ScannerService';
 import { MediaAssetService } from '../../services/MediaAssetService';
@@ -221,11 +222,11 @@ export default function BatchMenuSheet() {
 
 
       {/* OPTION: Edit Metadata */}
-      <MenuOption
+      {selectedTracks.every(canEditTrackFile) && <MenuOption
         icon="pencil"
         text={t('metadata_editor.title_batch')}
         onPress={handleEditMetadata}
-      />
+      />}
 
       {/* OPTION: Change Background Video / Canvas */}
       <MenuOption

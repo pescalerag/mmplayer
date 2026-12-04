@@ -50,7 +50,7 @@ beforeEach(() => {
 });
 
 it('adds an optional track field through migration and preserves existing songs', () => {
-    expect(mySchema.version).toBe(23);
+    expect(mySchema.version).toBeGreaterThanOrEqual(23);
     expect(mySchema.tables.tracks.columns.skip_segments).toMatchObject({ type: 'string', isOptional: true });
     expect(myMigrations.sortedMigrations.find(item => item.toVersion === 23)?.steps).toEqual([
         { type: 'add_columns', table: 'tracks', columns: [{ name: 'skip_segments', type: 'string', isOptional: true }] },

@@ -3,6 +3,7 @@ import * as FileSystem from "./fileSystem";
 import { usePlayerStore } from "./playerStore";
 import { player } from "../player";
 import {
+  assertEditableMetadataTargets,
   buildMetadataBatch,
   type EditableMetadata,
 } from "../../../../../src/utils/metadataBatch";
@@ -26,12 +27,13 @@ function failureMessage(result: MetadataWriteResult) {
 
 export const MetadataEditorService = {
   async saveMetadata(
-    tracks: { fileUrl: string }[],
+    tracks: { fileUrl: string; sourceId?: string | null }[],
     metadata: EditableMetadata,
     batch: boolean,
     autoNumber = false,
     progress?: (current: number, total: number) => void,
   ) {
+    assertEditableMetadataTargets(tracks);
     cancelled = false;
     let stagedCoverUri: string | null = null;
     const effectiveMetadata: EditableMetadata = { ...metadata };

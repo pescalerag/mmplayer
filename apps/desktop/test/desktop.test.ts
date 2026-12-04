@@ -43,6 +43,7 @@ import { createDesktopDatabase } from "../src/renderer/ports/databaseAdapter";
 import type Track from "../../../src/database/models/Track";
 import type Artist from "../../../src/database/models/Artist";
 import type Tag from "../../../src/database/models/Tag";
+import { markMissingRemoteTracks, upsertRemoteTracks } from "@mmplayer/data/remoteCatalog";
 
 const tempRoot = resolve("../../.tmp/desktop-tests");
 
@@ -3780,6 +3781,38 @@ test("Android backup tracks remap uniquely to PC IDs, paths, playlists, tags and
   assert.equal(ambiguous.matched,0);assert.equal(ambiguous.unmatched,1);
 });
 
+
+test("remote tracks survive physical rescans and resolve by stable catalog ID", async () => {
+  const directory = await temporary();
+  const worker = new LibraryWorkerClient(resolve("build/libraryWorker.cjs"), directory, () => {});
+  const bridge = {
+    invoke: (command: string, input: unknown) => worker.request(command, input),
+    on: () => () => {},
+  } as unknown as DesktopBridge;
+  const { database, dispose } = createDesktopDatabase(bridge);
+  const sourceId = "source-a";
+  const media = { id: "public-id", title: "Remote Track", artist: "Artist", album: "Album", duration: 120 };
+  try {
+    await worker.request("initialize");
+    await upsertRemoteTracks(database, sourceId, [media]);
+    const first = (await worker.request<LibrarySnapshot>("library")).tracks[0];
+    assert.equal(first.available, true);
+    assert.equal(first.sourceId, sourceId);
+    assert.deepEqual(await worker.request("remoteTrack", first.id), { sourceId, remoteId: media.id });
+    assert.equal(await worker.request("remoteTrack", "missing-track"), null);
+    assert.equal(await worker.request("repairCollaborators"), 0);
+    await worker.request("scan");
+    assert.equal((await worker.request<LibrarySnapshot>("library")).tracks[0].id, first.id);
+    assert.equal(await worker.request("media", { id: first.id, kind: "track" }), null);
+    await markMissingRemoteTracks(database, sourceId, new Set());
+    assert.equal((await worker.request<LibrarySnapshot>("library")).tracks[0].available, false);
+    assert.equal(await worker.request("remoteTrack", first.id), null);
+  } finally {
+    dispose();
+    await worker.close();
+    await cleanup(directory);
+  }
+});
 
 test("desktop storage reports real drive capacity and checks physical files behind virtual audio URIs", async () => {
   const directory = await temporary(), data = join(directory,"data"), file = join(directory,"Song.wav");

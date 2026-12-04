@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { createMMKV } from 'react-native-mmkv';
 import type { Track } from 'react-native-track-player';
+import { serializeQueueSession } from '../services/cloudQueue';
 
 export interface QueueSession {
     queue: Track[];
@@ -64,7 +65,7 @@ export const useMultipleQueuesStore = create<{
     },
     saveSession: (id, session) => {
         // Serialize only the edited queue; inactive queues can each contain thousands of tracks.
-        const serialized = JSON.stringify(session);
+        const serialized = serializeQueueSession(session);
         const changed = storage.getString(sessionKey(id)) !== serialized;
         if (changed) {
             storage.set(sessionKey(id), serialized);

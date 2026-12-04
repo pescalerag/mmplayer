@@ -1,5 +1,6 @@
 import randomId from '@nozbe/watermelondb/utils/common/randomId';
 import { mySchema } from '../database/schema';
+import { remoteTrackUrl } from '../../packages/core/src/remoteTrackUrl';
 
 export type BackupRow = Record<string, string | number | boolean | null> & { id: string };
 export type BackupData = Record<string, BackupRow[]>;
@@ -36,6 +37,7 @@ export function validateBackupData(value: unknown): BackupData {
                     row[column.name] = field as string | number | boolean;
                 }
             }
+            if (table === 'tracks' && row.source_id) row.file_url = remoteTrackUrl(row.id);
             return row;
         });
     }
@@ -49,8 +51,10 @@ const FOREIGN_KEYS: Record<string, string> = {
 function identity(table: string, row: BackupRow): string {
     switch (table) {
         case 'artists': return libraryName(row.normalized_name || row.name);
-        case 'albums': return JSON.stringify([libraryName(row.normalized_title || row.title), row.artist_id]);
-        case 'tracks': return String(row.file_url || trackIdentity(row));
+        case 'albums': return JSON.stringify([row.source_id ?? null, libraryName(row.normalized_title || row.title), row.artist_id]);
+        case 'tracks': return row.source_id
+            ? JSON.stringify([row.source_id, row.remote_id || row.id])
+            : String(row.file_url || trackIdentity(row));
         case 'tags': return normalize(row.normalized_name || row.name);
         case 'playlists': return normalize(row.name);
         case 'search_history': return normalize(row.query);
@@ -65,6 +69,8 @@ function trackIdentity(row: BackupRow): string {
 }
 
 function compatibleId(table: string, existing: BackupRow, incoming: BackupRow): boolean {
+    if (table === 'albums' && (existing.source_id || incoming.source_id)) return identity(table, existing) === identity(table, incoming);
+    if (table === 'tracks' && (existing.source_id || incoming.source_id)) return identity(table, existing) === identity(table, incoming);
     if (table === 'tracks') return existing.file_url === incoming.file_url || trackIdentity(existing) === trackIdentity(incoming);
     if (table === 'playback_history' || table === 'playlist_tracks' || table === 'track_collaborators' || table.endsWith('_tags')) {
         return identity(table, existing) === identity(table, incoming);
@@ -112,7 +118,7 @@ export function mergeBackupData(current: BackupData, incoming: BackupData, confl
         result[table] = rows;
         const byId = new Map(rows.map(row => [row.id, row]));
         const byIdentity = new Map(rows.map(row => [identity(table, row), row]));
-        const byTrack = new Map(table === 'tracks' ? rows.map(row => [trackIdentity(row), row]) : []);
+        const byTrack = new Map(table === 'tracks' ? rows.filter(row => !row.source_id).map(row => [trackIdentity(row), row]) : []);
         const idMap = new Map<string, string>(); maps[table] = idMap;
         const occurrences = new Map<string, number>();
         const localOccurrences = new Map<string, number>();
@@ -133,15 +139,16 @@ export function mergeBackupData(current: BackupData, incoming: BackupData, confl
             const sameId = byId.get(row.id);
             // MediaStore numeric IDs may identify different files on another phone.
             const idCompatible = sameId && compatibleId(table, sameId, row);
-            const existing = (idCompatible ? sameId : undefined) ?? byIdentity.get(key) ?? (table === 'tracks' ? byTrack.get(trackIdentity(row)) : undefined);
+            const existing = (idCompatible ? sameId : undefined) ?? byIdentity.get(key) ?? (table === 'tracks' && !row.source_id ? byTrack.get(trackIdentity(row)) : undefined);
             if (existing) {
                 idMap.set(sourceRow.id, existing.id);
                 Object.assign(existing, combineRows(existing, row, table, conflicts));
                 continue;
             }
             if (byId.has(row.id)) row.id = randomId();
+            if (table === 'tracks' && row.source_id) row.file_url = remoteTrackUrl(row.id);
             idMap.set(sourceRow.id, row.id); rows.push(row); byId.set(row.id, row); byIdentity.set(key, row);
-            if (table === 'tracks') byTrack.set(trackIdentity(row), row);
+            if (table === 'tracks' && !row.source_id) byTrack.set(trackIdentity(row), row);
         }
     }
     // Playlist duplicates are intentional. Union their occurrences, preserving

@@ -23,6 +23,7 @@ import { useMultiSelectStore } from "../../store/useMultiSelectStore";
 
 import { SwipeAction, useSettingsStore } from "../../store/useSettingsStore";
 import { useToastStore } from "../../store/useToastStore";
+import { useCloudAvailability } from '../../store/useCloudAvailability';
 interface TrackRowProps {
   readonly track: Track;
   readonly contextId: string;
@@ -74,6 +75,17 @@ function TrackRow({
         : activeTrack?.id === track.id && (playbackContext === contextId || contextId === 'queue'));
 
   const [imageError, setImageError] = React.useState(false);
+  const reachable = useCloudAvailability(state => track.sourceId ? state[track.sourceId] !== false : true);
+  const [remote, setRemote] = React.useState(() => ({ missing: Boolean(track.remoteUnavailable), duration: track.duration }));
+  React.useEffect(() => {
+    if (!track.sourceId) return;
+    const subscription = track.observe().subscribe(record => setRemote(previous =>
+      previous.missing === Boolean(record.remoteUnavailable) && previous.duration === record.duration
+        ? previous : { missing: Boolean(record.remoteUnavailable), duration: record.duration }));
+    return () => subscription.unsubscribe();
+  }, [track]);
+  const unavailable = Boolean(track.sourceId) && (!reachable || remote.missing);
+  const duration = track.sourceId ? remote.duration : track.duration;
 
   React.useEffect(() => {
     setImageError(false);
@@ -199,13 +211,15 @@ function TrackRow({
         <Animated.View style={[animatedStyle, { backgroundColor: colors.background }]}>
           <TouchableOpacity
             testID={`track-row-${track.id}`}
-            style={[styles.row, isCurrentTrack && !isSelectionMode && styles.rowActive]}
+            style={[styles.row, isCurrentTrack && !isSelectionMode && styles.rowActive, unavailable && { opacity: 0.45 }]}
+            aria-disabled={unavailable && !isSelectionMode ? true : undefined}
             delayPressIn={85}
             onPress={() => {
               if (isSelectionMode) {
                 useMultiSelectStore.getState().toggleTrack(track, playlistId);
                 return;
               }
+              if (unavailable) return;
               if (!preventAutoHistory) {
                 HistoryService.updateUIRecents({
                   id: track.id,
@@ -281,6 +295,14 @@ function TrackRow({
                 >
                   {track.title}
                 </Text>
+                {track.sourceId && (
+                  <Ionicons
+                    name="cloud-outline"
+                    size={14}
+                    color={colors.textSecondary}
+                    accessibilityLabel={i18n.t('navigation.cloud')}
+                  />
+                )}
                 {isCurrentTrack && (
                   <View style={styles.indicatorContainer}>
                     <PlayingIndicator isPaused={!isActuallyPlaying} />
@@ -296,7 +318,7 @@ function TrackRow({
 
             {/* Duración y Más */}
             <View style={styles.rightCol}>
-              <Text style={styles.duration}>{formatTrackTime(track.duration)}</Text>
+              <Text style={styles.duration}>{track.sourceId && !duration ? '—' : formatTrackTime(duration)}</Text>
               <TouchableOpacity
                 testID={`track-menu-${track.id}`}
                 style={styles.moreButton}

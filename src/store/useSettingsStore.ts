@@ -9,6 +9,9 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Localization from 'expo-localization';
 import i18n from '../constants/i18n';
 import { getDefaultLanguage } from '../constants/languages';
+import { DEFAULT_APP_TAB_ORDER, DEFAULT_LIBRARY_TAB_ORDER, normalizeAppTabOrder, normalizeInitialAppTab, normalizeLibraryTabOrder } from '../../packages/core/src/appTabs';
+import type { AppTabType, LibraryTabType } from '../../packages/core/src/appTabs';
+export type { AppTabType, LibraryTabType } from '../../packages/core/src/appTabs';
 export type { AppTheme } from '../theme/appTheme';
 
 export type UserTier = 'USER' | 'SUPPORTER' | 'VIP';
@@ -90,6 +93,8 @@ interface SettingsState {
     setPreampLevel: (level: number) => void;
     setFallbackGain: (level: number) => void;
     libraryTabsOrder: LibraryTabType[];
+    cloudWifiOnly: boolean;
+    setCloudWifiOnly: (enabled: boolean) => void;
     setLibraryTabsOrder: (order: LibraryTabType[]) => void;
     appTabsOrder: AppTabType[];
     setAppTabsOrder: (order: AppTabType[]) => void;
@@ -175,8 +180,6 @@ export const DEFAULT_NOTIFICATION_PREFERENCES: NotificationPreferences = {
 
 export type QueueAddBehavior = 'user_queue' | 'context_queue';
 export type SwipeAction = 'add_next' | 'add_last' | 'toggle_favorite' | 'add_to_playlist' | 'none';
-export type LibraryTabType = 'albums' | 'artists' | 'tracks' | 'playlists' | 'folders';
-export type AppTabType = 'Inicio' | 'Biblioteca' | 'Buscar' | 'Etiquetas' | 'Actividad';
 export type HomeSection = 'recent_media' | 'stats' | 'smart_playlists' | 'recent_playlists' | 'recently_added' | 'most_played' | 'top_rated_albums' | 'explore' | 'shuffle_button';
 
 function initLanguage(state: SettingsState): void {
@@ -202,15 +205,17 @@ function initTheme(state: SettingsState): void {
 }
 
 function initAppTabs(state: SettingsState): void {
-    if (!state.appTabsOrder) return;
-
-    if ((state.appTabsOrder as any[]).includes('Configuración')) {
-        state.setAppTabsOrder(
-            state.appTabsOrder.map((tab) => ((tab as any) === 'Configuración' ? 'Actividad' : tab))
-        );
+    const order = normalizeAppTabOrder(state.appTabsOrder);
+    if (state.appTabsOrder?.length !== order.length || order.some((tab, index) => state.appTabsOrder[index] !== tab)) {
+        state.setAppTabsOrder(order);
     }
-    if ((state.initialAppRoute as any) === 'Configuración') {
-        state.setInitialAppRoute('Actividad');
+    const initial = normalizeInitialAppTab(state.initialAppRoute);
+    if (initial !== state.initialAppRoute) {
+        state.setInitialAppRoute(initial);
+    }
+    const libraryOrder = normalizeLibraryTabOrder(state.libraryTabsOrder);
+    if (state.libraryTabsOrder?.length !== libraryOrder.length || libraryOrder.some((tab, index) => state.libraryTabsOrder[index] !== tab)) {
+        state.setLibraryTabsOrder(libraryOrder);
     }
 }
 
@@ -302,12 +307,14 @@ export const useSettingsStore = create<SettingsState>()(
             setSwipeLeftAction: (action) => set({ swipeLeftAction: action }),
             swipeRightAction: 'add_next',
             setSwipeRightAction: (action) => set({ swipeRightAction: action }),
-            libraryTabsOrder: ['albums', 'playlists', 'artists', 'folders', 'tracks'],
-            setLibraryTabsOrder: (order) => set({ libraryTabsOrder: order }),
-            appTabsOrder: ['Inicio', 'Biblioteca', 'Buscar', 'Etiquetas', 'Actividad'],
-            setAppTabsOrder: (order) => set({ appTabsOrder: order }),
+            libraryTabsOrder: DEFAULT_LIBRARY_TAB_ORDER,
+            cloudWifiOnly: false,
+            setCloudWifiOnly: (enabled) => set({ cloudWifiOnly: enabled }),
+            setLibraryTabsOrder: (order) => set({ libraryTabsOrder: normalizeLibraryTabOrder(order) }),
+            appTabsOrder: [...DEFAULT_APP_TAB_ORDER],
+            setAppTabsOrder: (order) => set({ appTabsOrder: normalizeAppTabOrder(order) }),
             initialAppRoute: 'Inicio',
-            setInitialAppRoute: (route) => set({ initialAppRoute: route }),
+            setInitialAppRoute: (route) => set({ initialAppRoute: normalizeInitialAppTab(route) }),
             homeSectionsOrder: ['recent_media', 'stats', 'smart_playlists', 'recent_playlists', 'recently_added', 'most_played', 'top_rated_albums', 'explore', 'shuffle_button'],
             setHomeSectionsOrder: (order) => set({ homeSectionsOrder: order }),
             homeSectionsVersion: 2,

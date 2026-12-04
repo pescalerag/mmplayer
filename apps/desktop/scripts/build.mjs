@@ -108,19 +108,22 @@ export function nativeOptions() {
     metafile: true,
   };
 }
-export async function build({ rendererPlugins = [] } = {}) {
-  const native = await bundle(nativeOptions());
+export async function build({ rendererPlugins = [], outDir = resolve(root, 'build') } = {}) {
+  const native = await bundle({ ...nativeOptions(), outdir: outDir });
   await copyFile(
     resolve(root, "../../src/assets/images/icon.png"),
-    resolve(root, "build/icon.png"),
+    resolve(outDir, "icon.png"),
   );
-  const renderer = await webBuild({ root, configFile: resolve(root, "vite.config.ts"), plugins: rendererPlugins });
+  const renderer = await webBuild({
+    root, configFile: resolve(root, "vite.config.ts"), plugins: rendererPlugins,
+    build: { outDir: resolve(outDir, 'renderer') },
+  });
   const inputs = Object.keys(native.metafile.inputs).map(path => resolve(root, path));
   for (const output of Array.isArray(renderer) ? renderer : [renderer]) {
     if ('output' in output) for (const chunk of output.output) {
       if (chunk.type === 'chunk') inputs.push(...Object.keys(chunk.modules));
     }
   }
-  await writeFile(resolve(root, 'build/bundled-inputs.json'), JSON.stringify([...new Set(inputs)], null, 2));
+  await writeFile(resolve(outDir, 'bundled-inputs.json'), JSON.stringify([...new Set(inputs)], null, 2));
 }
 if (process.argv[1] === fileURLToPath(import.meta.url)) await build();

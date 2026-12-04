@@ -479,7 +479,7 @@ export function SettingsScreenView({ tracksCount, albumsCount, artistsCount, act
                     </>}
                     {/* --- SECCIÓN DE APP INFO FOOTER --- */}
                     <View style={styles.infoTextContainer}>
-                        <Text style={styles.infoText}>MMPlayer v{Constants.expoConfig?.version || '3.0.0'}</Text>
+                        <Text style={styles.infoText}>MMPlayer v{Constants.expoConfig?.version || '3.1.0'}</Text>
                         <Text style={styles.infoTextSub}>{t('settings.credits')}</Text>
                     </View>
                 </ScrollView>

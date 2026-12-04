@@ -45,6 +45,7 @@ async function prepare(request: AutoRequest, assertPending: () => Promise<void>)
         const saved = await readPlaybackSnapshot();
         const savedIndex = saved.queue.findIndex(track => String(track.id) === id);
         if (savedIndex >= 0) {
+            if (saved.queue[savedIndex].cloudReference) throw new Error(i18n.t('cloud.android_auto_unavailable'));
             await assertPending();
             checkTransport();
             usePlayerStore.setState({ isPreparingExternal: true });
@@ -65,7 +66,9 @@ async function prepare(request: AutoRequest, assertPending: () => Promise<void>)
         await usePlayerStore.getState().loadQueue(context.tracks, index, parent, context.instances, false);
         if ((request.position ?? 0) > 0) await TrackPlayer.seekTo(request.position!);
     }
-    if (!await TrackPlayer.getActiveTrack()) throw new Error(i18n.t('android_auto.empty_queue'));
+    const active = await TrackPlayer.getActiveTrack();
+    if (!active) throw new Error(i18n.t('android_auto.empty_queue'));
+    if (active.cloudReference) throw new Error(i18n.t('cloud.android_auto_unavailable'));
     if (id !== 'continue') await usePlayerStore.getState().savePlaybackState();
     return {};
 }
@@ -79,7 +82,7 @@ export async function handleAutoRequest(request: AutoRequest, assertPending: () 
         if (item) return { items: [item] };
         const snapshot = await readPlaybackSnapshot();
         const queued = snapshot.queue.find(track => String(track.id) === request.mediaId);
-        return { items: queued ? [{ id: String(queued.id), title: queued.title || '', subtitle: queued.artist, playable: true }] : [] };
+        return { items: queued && !queued.cloudReference ? [{ id: String(queued.id), title: queued.title || '', subtitle: queued.artist, playable: true }] : [] };
     }
     checkTransport();
     await assertPending();
@@ -87,6 +90,7 @@ export async function handleAutoRequest(request: AutoRequest, assertPending: () 
         const snapshot = await readPlaybackSnapshot();
         const track = request.mediaId ? snapshot.queue.find(track => String(track.id) === request.mediaId) : snapshot.queue[request.index ?? -1];
         if (!track) throw new Error(i18n.t('android_auto.no_results'));
+        if (track.cloudReference) throw new Error(i18n.t('cloud.android_auto_unavailable'));
         await QueueActionsService.play(track);
         if ((request.position ?? 0) > 0) await TrackPlayer.seekTo(request.position!);
         return {};
