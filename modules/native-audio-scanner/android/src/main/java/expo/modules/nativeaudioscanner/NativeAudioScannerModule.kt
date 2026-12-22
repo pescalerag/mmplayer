@@ -763,6 +763,29 @@ class NativeAudioScannerModule : Module() {
     }
   }
 
+  private fun scanWithTimeout(
+    context: Context, paths: Array<String>, timeoutMs: Long,
+    promise: Promise, errorCode: String, result: () -> Any
+  ) {
+    val handler = android.os.Handler(android.os.Looper.getMainLooper())
+    val completion = ScanCompletion(paths.size)
+    val timeout = Runnable {
+      if (completion.finish()) promise.resolve(result())
+    }
+    handler.postDelayed(timeout, timeoutMs)
+    try {
+      MediaScannerConnection.scanFile(context, paths, null) { _, _ ->
+        if (completion.fileScanned()) {
+          handler.removeCallbacks(timeout)
+          promise.resolve(result())
+        }
+      }
+    } catch (error: Exception) {
+      handler.removeCallbacks(timeout)
+      if (completion.finish()) promise.reject(errorCode, "Failed to scan files: ${error.message}", error)
+    }
+  }
+
   override fun definition() = ModuleDefinition {
     Name("NativeAudioScanner")
 
@@ -1285,31 +1308,7 @@ class NativeAudioScannerModule : Module() {
         return@AsyncFunction
       }
 
-      val remaining = java.util.concurrent.atomic.AtomicInteger(cleanPaths.size)
-      var isResolved = false
-
-      val handler = android.os.Handler(android.os.Looper.getMainLooper())
-      val timeoutRunnable = Runnable {
-        if (!isResolved) {
-          isResolved = true
-          promise.resolve(true)
-        }
-      }
-      // Timeout de seguridad de 10 segundos
-      handler.postDelayed(timeoutRunnable, 10000)
-
-      try {
-        MediaScannerConnection.scanFile(context, cleanPaths, null) { path, uri ->
-          if (remaining.decrementAndGet() <= 0 && !isResolved) {
-            isResolved = true
-            handler.removeCallbacks(timeoutRunnable)
-            promise.resolve(true)
-          }
-        }
-      } catch (e: Exception) {
-        handler.removeCallbacks(timeoutRunnable)
-        promise.reject("ERR_SCAN_FAILED", "Failed to scan files: ${e.message}", e)
-      }
+      scanWithTimeout(context, cleanPaths, 10000L, promise, "ERR_SCAN_FAILED") { true }
     }
 
     AsyncFunction("checkFilesExistOnDisk") { filePaths: List<String> ->
@@ -1366,31 +1365,9 @@ class NativeAudioScannerModule : Module() {
             return@Thread
           }
 
-          val totalToScan = unindexedPaths.size
-          val remaining = java.util.concurrent.atomic.AtomicInteger(totalToScan)
-          var isResolved = false
-
-          val handler = android.os.Handler(android.os.Looper.getMainLooper())
-          val timeoutMs = Math.max(30000L, totalToScan * 150L)
-          val timeoutRunnable = Runnable {
-            if (!isResolved) {
-              isResolved = true
-              Log.w("NativeAudioScanner", "findAndScanUnindexedAudioFiles timed out after ${timeoutMs}ms, remaining: ${remaining.get()}/$totalToScan")
-              val result = unindexedPaths.map { "file://$it" }
-              promise.resolve(result)
-            }
-          }
-          handler.postDelayed(timeoutRunnable, timeoutMs)
-
-          MediaScannerConnection.scanFile(context, unindexedPaths.toTypedArray(), null) { path, uri ->
-            val left = remaining.decrementAndGet()
-            if (left <= 0 && !isResolved) {
-              isResolved = true
-              handler.removeCallbacks(timeoutRunnable)
-              Log.d("NativeAudioScanner", "findAndScanUnindexedAudioFiles finished scanning all $totalToScan files")
-              val result = unindexedPaths.map { "file://$it" }
-              promise.resolve(result)
-            }
+          val timeoutMs = maxOf(30000L, unindexedPaths.size * 150L)
+          scanWithTimeout(context, unindexedPaths.toTypedArray(), timeoutMs, promise, "ERR_DISK_SCAN") {
+            unindexedPaths.map { "file://$it" }
           }
         } catch (e: Exception) {
           Log.e("NativeAudioScanner", "Error in findAndScanUnindexedAudioFiles: ${e.message}", e)
