@@ -8,7 +8,6 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.PorterDuff
@@ -20,7 +19,6 @@ import android.view.View
 import android.widget.RemoteViews
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
-import java.net.URL
 import java.util.concurrent.Executors
 
 class WidgetProviderSmall : AppWidgetProvider() {
@@ -54,6 +52,12 @@ class WidgetProviderSmall : AppWidgetProvider() {
             coverUri: String?,
             isPlaying: Boolean
         ) {
+            executor.execute {
+                render(context, title, artist, coverUri, isPlaying)
+            }
+        }
+
+        private fun render(context: Context, title: String, artist: String, coverUri: String?, isPlaying: Boolean) {
             val prefs = getPrefs(context)
             prefs.edit()
                 .putString("title", title)
@@ -68,43 +72,39 @@ class WidgetProviderSmall : AppWidgetProvider() {
 
             if (allWidgetIds.isEmpty()) return
 
-            for (widgetId in allWidgetIds) {
-                executor.execute {
-                    try {
-                        val views = RemoteViews(context.packageName, R.layout.widget_player_small)
-                        views.setTextViewText(R.id.widget_title, title)
-                        views.setTextViewText(R.id.widget_artist, artist)
+            try {
+                val views = RemoteViews(context.packageName, R.layout.widget_player_small)
+                views.setTextViewText(R.id.widget_title, title)
+                views.setTextViewText(R.id.widget_artist, artist)
 
-                        val playPauseIcon = if (isPlaying) R.drawable.ic_pause else R.drawable.ic_play
-                        views.setImageViewResource(R.id.btn_play_pause, playPauseIcon)
+                val playPauseIcon = if (isPlaying) R.drawable.ic_pause else R.drawable.ic_play
+                views.setImageViewResource(R.id.btn_play_pause, playPauseIcon)
 
-                        setupButtonPendingIntents(context, views)
+                setupButtonPendingIntents(context, views)
 
-                        if (!coverUri.isNullOrEmpty()) {
-                            val bitmap = loadBitmap(context, coverUri)
-                            if (bitmap != null) {
-                                val roundedBitmap = getRoundedCornerBitmap(bitmap, 20f)
-                                views.setImageViewBitmap(R.id.widget_cover, roundedBitmap)
+                if (!coverUri.isNullOrEmpty()) {
+                    val bitmap = loadWidgetArtwork(context, coverUri)
+                    if (bitmap != null) {
+                        val roundedBitmap = getRoundedCornerBitmap(bitmap, 20f)
+                        views.setImageViewBitmap(R.id.widget_cover, roundedBitmap)
 
-                                views.setImageViewBitmap(R.id.widget_bg_image, bitmap)
-                                views.setViewVisibility(R.id.widget_bg_image, View.VISIBLE)
-                                views.setViewVisibility(R.id.widget_bg_overlay, View.VISIBLE)
-                            } else {
-                                views.setImageViewResource(R.id.widget_cover, R.drawable.ic_default_cover)
-                                views.setViewVisibility(R.id.widget_bg_image, View.GONE)
-                                views.setViewVisibility(R.id.widget_bg_overlay, View.GONE)
-                            }
-                        } else {
-                            views.setImageViewResource(R.id.widget_cover, R.drawable.ic_default_cover)
-                            views.setViewVisibility(R.id.widget_bg_image, View.GONE)
-                            views.setViewVisibility(R.id.widget_bg_overlay, View.GONE)
-                        }
-
-                        appWidgetManager.updateAppWidget(widgetId, views)
-                    } catch (e: Exception) {
-                        e.printStackTrace()
+                        views.setImageViewBitmap(R.id.widget_bg_image, bitmap)
+                        views.setViewVisibility(R.id.widget_bg_image, View.VISIBLE)
+                        views.setViewVisibility(R.id.widget_bg_overlay, View.VISIBLE)
+                    } else {
+                        views.setImageViewResource(R.id.widget_cover, R.drawable.ic_default_cover)
+                        views.setViewVisibility(R.id.widget_bg_image, View.GONE)
+                        views.setViewVisibility(R.id.widget_bg_overlay, View.GONE)
                     }
+                } else {
+                    views.setImageViewResource(R.id.widget_cover, R.drawable.ic_default_cover)
+                    views.setViewVisibility(R.id.widget_bg_image, View.GONE)
+                    views.setViewVisibility(R.id.widget_bg_overlay, View.GONE)
                 }
+
+                appWidgetManager.updateAppWidget(allWidgetIds, views)
+            } catch (e: Exception) {
+                e.printStackTrace()
             }
         }
 
@@ -141,33 +141,6 @@ class WidgetProviderSmall : AppWidgetProvider() {
                 views.setOnClickPendingIntent(R.id.widget_cover, openAppPending)
                 views.setOnClickPendingIntent(R.id.widget_title, openAppPending)
                 views.setOnClickPendingIntent(R.id.widget_artist, openAppPending)
-            }
-        }
-
-        private fun loadBitmap(context: Context, uriString: String): Bitmap? {
-            return try {
-                if (uriString.startsWith("http://") || uriString.startsWith("https://")) {
-                    val url = URL(uriString)
-                    val connection = url.openConnection()
-                    connection.connectTimeout = 3000
-                    connection.readTimeout = 3000
-                    connection.doInput = true
-                    connection.getInputStream().use { inputStream ->
-                        BitmapFactory.decodeStream(inputStream)
-                    }
-                } else {
-                    val cleanUri = if (uriString.startsWith("file://")) uriString.substring(7) else uriString
-                    if (cleanUri.startsWith("content://")) {
-                        context.contentResolver.openInputStream(Uri.parse(cleanUri)).use { inputStream ->
-                            BitmapFactory.decodeStream(inputStream)
-                        }
-                    } else {
-                        BitmapFactory.decodeFile(cleanUri)
-                    }
-                }
-            } catch (e: Exception) {
-                e.printStackTrace()
-                null
             }
         }
 
@@ -219,48 +192,15 @@ class WidgetProviderSmall : AppWidgetProvider() {
         appWidgetManager: AppWidgetManager,
         appWidgetIds: IntArray
     ) {
-        val prefs = getPrefs(context)
-        val title = prefs.getString("title", "MMPlayer") ?: "MMPlayer"
-        val artist = prefs.getString("artist", "No se est√° reproduciendo") ?: "No se est√° reproduciendo"
-        val coverUri = prefs.getString("coverUri", null)
-        val isPlaying = prefs.getBoolean("isPlaying", false)
-
-        for (widgetId in appWidgetIds) {
-            executor.execute {
-                try {
-                    val views = RemoteViews(context.packageName, R.layout.widget_player_small)
-                    views.setTextViewText(R.id.widget_title, title)
-                    views.setTextViewText(R.id.widget_artist, artist)
-
-                    val playPauseIcon = if (isPlaying) R.drawable.ic_pause else R.drawable.ic_play
-                    views.setImageViewResource(R.id.btn_play_pause, playPauseIcon)
-
-                    setupButtonPendingIntents(context, views)
-
-                    if (!coverUri.isNullOrEmpty()) {
-                        val bitmap = loadBitmap(context, coverUri)
-                        if (bitmap != null) {
-                            val roundedBitmap = getRoundedCornerBitmap(bitmap, 20f)
-                            views.setImageViewBitmap(R.id.widget_cover, roundedBitmap)
-
-                            views.setImageViewBitmap(R.id.widget_bg_image, bitmap)
-                            views.setViewVisibility(R.id.widget_bg_image, View.VISIBLE)
-                            views.setViewVisibility(R.id.widget_bg_overlay, View.VISIBLE)
-                        } else {
-                            views.setImageViewResource(R.id.widget_cover, R.drawable.ic_default_cover)
-                            views.setViewVisibility(R.id.widget_bg_image, View.GONE)
-                            views.setViewVisibility(R.id.widget_bg_overlay, View.GONE)
-                        }
-                    } else {
-                        views.setImageViewResource(R.id.widget_cover, R.drawable.ic_default_cover)
-                        views.setViewVisibility(R.id.widget_bg_image, View.GONE)
-                        views.setViewVisibility(R.id.widget_bg_overlay, View.GONE)
-                    }
-
-                    appWidgetManager.updateAppWidget(widgetId, views)
-                } catch (e: Exception) {
-                    e.printStackTrace()
-                }
+        val pending = goAsync()
+        executor.execute {
+            try {
+                val prefs = getPrefs(context)
+                render(context, prefs.getString("title", null) ?: "MMPlayer",
+                    prefs.getString("artist", null) ?: "No se est· reproduciendo",
+                    prefs.getString("coverUri", null), prefs.getBoolean("isPlaying", false))
+            } finally {
+                pending?.finish()
             }
         }
     }
@@ -268,11 +208,16 @@ class WidgetProviderSmall : AppWidgetProvider() {
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
         if (intent.action == ACTION_UPDATE_STATE) {
-            val title = intent.getStringExtra("title") ?: "MMPlayer"
-            val artist = intent.getStringExtra("artist") ?: "No se est√° reproduciendo"
-            val coverUri = intent.getStringExtra("coverUri")
-            val isPlaying = intent.getBooleanExtra("isPlaying", false)
-            updateWidget(context, title, artist, coverUri, isPlaying)
+            val pending = goAsync()
+            executor.execute {
+                try {
+                    render(context, intent.getStringExtra("title") ?: "MMPlayer",
+                        intent.getStringExtra("artist") ?: "No se est· reproduciendo",
+                        intent.getStringExtra("coverUri"), intent.getBooleanExtra("isPlaying", false))
+                } finally {
+                    pending?.finish()
+                }
+            }
         } else if (intent.action == ACTION_PLAY_PAUSE || intent.action == ACTION_NEXT || intent.action == ACTION_PREV) {
             val pendingResult = goAsync()
             val appContext = context.applicationContext
