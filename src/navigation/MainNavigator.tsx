@@ -1,6 +1,7 @@
 import { createTabListener } from './tabNavigation';
 import { Ionicons } from "@expo/vector-icons";
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
+import { getFocusedRouteNameFromRoute, useNavigationState } from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { LinearGradient } from "expo-linear-gradient";
 import React, { useEffect } from "react";
@@ -8,6 +9,7 @@ import { Animated, Pressable, StyleSheet, Text, TouchableOpacity, View } from "r
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import GlobalSyncIndicator from '@/components/common/GlobalSyncIndicator';
 import { subscribeApplicationLifecycle } from "../services/AppLifecycleService";
+import { CloudLibraryService } from '@/services/CloudLibraryService';
 import { useSettingsStore } from "../store/useSettingsStore";
 import { usePlayerStore } from "../store/usePlayerStore";
 
@@ -30,6 +32,7 @@ import LyricsShareScreen from "../screens/player/LyricsShareScreen";
 import { RootStackParamList } from "./types";
 import MultiSelectActionBar from '@/components/common/MultiSelectActionBar';
 import TimestampsEditorScreen from '../screens/player/TimestampsEditorScreen';
+import { APP_TABS, type AppTabType } from '../../packages/core/src/appTabs';
 
 const Tab = createBottomTabNavigator();
 const RootStack = createNativeStackNavigator<RootStackParamList>();
@@ -121,63 +124,23 @@ const castBannerStyles = StyleSheet.create({
   },
 });
 
-type TabBarIconProps = {
-  routeName: string;
-  focused: boolean;
-  color: string;
-};
-const TagsIcon = ({ color, focused }: { color: string; focused: boolean }) => (
-  <Ionicons
-    name={focused ? "pricetags" : "pricetags-outline"}
-    size={32}
-    color={color}
-  />
-);
-const TabBarIcon = ({ routeName, focused, color }: TabBarIconProps) => {
-  let iconName: React.ComponentProps<typeof Ionicons>["name"];
+const tabScreens = {
+  Inicio: HomeNavigator,
+  Biblioteca: LibraryNavigator,
+  Buscar: SearchNavigator,
+  Etiquetas: TagsNavigator,
+  Actividad: ActivityNavigator,
+} satisfies Record<AppTabType, React.ComponentType>;
 
-  if (routeName === "Inicio") {
-    iconName = focused ? "home" : "home-outline";
-  } else if (routeName === "Biblioteca") {
-    iconName = focused ? "library" : "library-outline";
-  } else if (routeName === "Actividad") {
-    iconName = focused ? "stats-chart" : "stats-chart-outline";
-  } else if (routeName === "Buscar") {
-    iconName = focused ? "search" : "search-outline";
-  } else {
-    iconName = "help-outline";
-  }
-
-  return <Ionicons name={iconName} size={32} color={color} />;
-};
-
-const HomeIcon = ({ color, focused }: { color: string; focused: boolean }) => (
-  <TabBarIcon routeName="Inicio" color={color} focused={focused} />
-);
-
-const LibraryIcon = ({
-  color,
-  focused,
-}: {
-  color: string;
-  focused: boolean;
-}) => <TabBarIcon routeName="Biblioteca" color={color} focused={focused} />;
-
-const ActivityIcon = ({
-  color,
-  focused,
-}: {
-  color: string;
-  focused: boolean;
-}) => <TabBarIcon routeName="Actividad" color={color} focused={focused} />;
-
-const SearchIcon = ({
-  color,
-  focused,
-}: {
-  color: string;
-  focused: boolean;
-}) => <TabBarIcon routeName="Buscar" color={color} focused={focused} />;
+const tabPresentation = Object.fromEntries(APP_TABS.map(tab => [
+  tab.id,
+  {
+    labelKey: tab.labelKey,
+    icon: ({ color, focused }: { color: string; focused: boolean }) => (
+      <Ionicons name={focused ? tab.icon : `${tab.icon}-outline`} size={32} color={color} />
+    ),
+  },
+]));
 
 const TabBarBackground = () => {
   const { gradients } = useAppTheme();
@@ -186,15 +149,20 @@ const TabBarBackground = () => {
 
 function MainTabs() {
   const insets = useSafeAreaInsets();
+  const showMiniPlayer = useNavigationState<RootStackParamList, boolean>(state => {
+    const route = state.routes[state.index];
+    if (route.name === "Main") return true;
+    if (route.name !== "Player") return false;
+    // Keep the bar behind PlayerHome while its transparent modal slides.
+    const playerScreen = getFocusedRouteNameFromRoute(route);
+    return playerScreen === undefined || playerScreen === "PlayerHome";
+  });
   const appTabsOrder = useSettingsStore(state => state.appTabsOrder);
   const initialAppRoute = useSettingsStore(state => state.initialAppRoute);
   const { colors } = useAppTheme();
+  const { t } = useTranslation();
   const activeTrack = usePlayerStore(state => state.activeTrack);
 
-  const effectiveTabsOrder = React.useMemo(() => {
-    return appTabsOrder.map(tab => (tab as any) === 'Configuración' ? 'Actividad' : tab);
-  }, [appTabsOrder]);
-  const effectiveInitialRoute = (initialAppRoute as any) === 'Configuración' ? 'Actividad' : initialAppRoute;
 
   const screenOptions = React.useMemo(
     () => ({
@@ -221,47 +189,16 @@ function MainTabs() {
 
   return (
     <View style={{ flex: 1 }}>
-      <Tab.Navigator screenOptions={screenOptions} initialRouteName={effectiveInitialRoute}>
-        {effectiveTabsOrder.map(tabName => {
-          let Component: any;
-          let IconComp: any;
-          let useListener = true;
-
-          switch (tabName) {
-            case 'Inicio':
-              Component = HomeNavigator;
-              IconComp = HomeIcon;
-              break;
-            case 'Biblioteca':
-              Component = LibraryNavigator;
-              IconComp = LibraryIcon;
-              break;
-            case 'Buscar':
-              Component = SearchNavigator;
-              IconComp = SearchIcon;
-              break;
-            case 'Etiquetas':
-              Component = TagsNavigator;
-              IconComp = TagsIcon;
-              useListener = true; // Ahora TagsNavigator sí usa listener
-              break;
-            case 'Actividad':
-              Component = ActivityNavigator;
-              IconComp = ActivityIcon;
-              useListener = true;
-              break;
-          }
-
-          return (
-            <Tab.Screen
-              key={tabName}
-              name={tabName}
-              component={Component}
-              options={{ tabBarIcon: IconComp }}
-              listeners={useListener ? ({ navigation, route }) => createTabListener(navigation, route) : undefined}
-            />
-          );
-        })}
+      <Tab.Navigator screenOptions={screenOptions} initialRouteName={initialAppRoute}>
+        {appTabsOrder.map(tab => (
+          <Tab.Screen
+            key={tab}
+            name={tab}
+            component={tabScreens[tab]}
+            options={{ tabBarIcon: tabPresentation[tab].icon, tabBarAccessibilityLabel: t(tabPresentation[tab].labelKey) }}
+            listeners={({ navigation, route }) => createTabListener(navigation, route)}
+          />
+        ))}
       </Tab.Navigator>
 
       <View
@@ -276,9 +213,9 @@ function MainTabs() {
       >
         <View style={{ paddingHorizontal: 12 }} pointerEvents="box-none">
           <CastingBanner />
-          <MiniPlayer />
+          {showMiniPlayer && <MiniPlayer />}
         </View>
-        {Boolean(activeTrack) && (
+        {showMiniPlayer && Boolean(activeTrack) && (
           <Pressable
             android_disableSound={true}
             onStartShouldSetResponder={() => true}
@@ -299,6 +236,7 @@ export default function MainNavigator() {
   const { colors } = useAppTheme();
 
   useEffect(subscribeApplicationLifecycle, []);
+  useEffect(CloudLibraryService.watchSources, []);
 
   return (
     <View collapsable={false} style={{ flex: 1, backgroundColor: colors.background }}>

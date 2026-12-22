@@ -43,6 +43,7 @@ import { createDesktopDatabase } from "../src/renderer/ports/databaseAdapter";
 import type Track from "../../../src/database/models/Track";
 import type Artist from "../../../src/database/models/Artist";
 import type Tag from "../../../src/database/models/Tag";
+import { markMissingRemoteTracks, upsertRemoteTracks } from "@mmplayer/data/remoteCatalog";
 
 const tempRoot = resolve("../../.tmp/desktop-tests");
 
@@ -1041,6 +1042,7 @@ import {
 import { resolveVisualizerColor } from "../../../src/utils/visualizerColors";
 import { useSettingsStore } from "../../../src/store/useSettingsStore";
 import { usePlayerStore } from "../src/renderer/ports/playerStore";
+import { useQueueSnapshotStore } from "../../../src/store/useQueueSnapshotStore";
 import { useCastStore } from "../src/renderer/ports/castStore";
 import { useMultipleQueuesStore } from "../src/renderer/ports/queues";
 import { useABRepeatStore } from "../src/renderer/ports/abRepeat";
@@ -2220,6 +2222,36 @@ function makeLibraryTrack(
   };
 }
 
+test("desktop upcoming duration stays current before opening the queue", async () => {
+  installFakeBrowserAudioEnvironment();
+  const state = emptyPlayer();
+  const first = makeLibraryTrack("duration-first", { duration: 90 });
+  const second = makeLibraryTrack("duration-second", { duration: 60 });
+  state.queues[0].trackIds = [first.id, second.id];
+  state.queues[1].trackIds = [second.id];
+  const total = () => useQueueSnapshotStore.getState().totalDuration;
+  try {
+    player.initialize(state, [first, second]);
+    assert.equal(total(), 60);
+    player.add([first], true);
+    assert.equal(total(), 150);
+    player.removeQueueEntries([1]);
+    assert.equal(total(), 60);
+    await player.skipTo(1);
+    assert.equal(total(), 0);
+    await player.skipTo(0);
+    assert.equal(total(), 60);
+    player.setTracks([{ ...first }, { ...second, duration: 75 }]);
+    assert.equal(total(), 75);
+    player.switchQueue(1);
+    assert.equal(total(), 0);
+    player.clearQueue("all");
+    assert.equal(total(), 0);
+  } finally {
+    player.initialize(emptyPlayer(), []);
+  }
+});
+
 test("Section 1.2: Shuffle toggle saves original queue order, excludes shuffle-excluded tracks, and restores original order when untoggled", async () => {
   installFakeBrowserAudioEnvironment();
 
@@ -2596,6 +2628,13 @@ test("Section 1.2 & 1.3: Real SQLite worker enforces 50%/10s listen threshold, c
       seconds: 30,
       plays: 1,
     });
+    const topTags = (await HistoryService.getDetailedStatsForPeriod('all', 'plays')).topTags;
+    assert.equal(topTags.length, 2);
+    for (const tagId of [trackTagId, albumTagId]) {
+      assert.ok(topTags.some(tag => tag.id === tagId && tag.duration === 30 && tag.plays === 1));
+    }
+    const cutoff = new Date(historyRows[0].playedAt.getTime() - 1);
+    assert.deepEqual((await HistoryService.getDetailedStatsForPeriod('custom', 'plays', null, cutoff)).topTags, []);
 
     // 3. ShuffleService exclusions work against real desktop DB and update snapshot.isExcludedFromShuffle
     const dbTrack2 = await database.get<Track>("tracks").find(track2.id);
@@ -3742,6 +3781,38 @@ test("Android backup tracks remap uniquely to PC IDs, paths, playlists, tags and
   assert.equal(ambiguous.matched,0);assert.equal(ambiguous.unmatched,1);
 });
 
+
+test("remote tracks survive physical rescans and resolve by stable catalog ID", async () => {
+  const directory = await temporary();
+  const worker = new LibraryWorkerClient(resolve("build/libraryWorker.cjs"), directory, () => {});
+  const bridge = {
+    invoke: (command: string, input: unknown) => worker.request(command, input),
+    on: () => () => {},
+  } as unknown as DesktopBridge;
+  const { database, dispose } = createDesktopDatabase(bridge);
+  const sourceId = "source-a";
+  const media = { id: "public-id", title: "Remote Track", artist: "Artist", album: "Album", duration: 120 };
+  try {
+    await worker.request("initialize");
+    await upsertRemoteTracks(database, sourceId, [media]);
+    const first = (await worker.request<LibrarySnapshot>("library")).tracks[0];
+    assert.equal(first.available, true);
+    assert.equal(first.sourceId, sourceId);
+    assert.deepEqual(await worker.request("remoteTrack", first.id), { sourceId, remoteId: media.id });
+    assert.equal(await worker.request("remoteTrack", "missing-track"), null);
+    assert.equal(await worker.request("repairCollaborators"), 0);
+    await worker.request("scan");
+    assert.equal((await worker.request<LibrarySnapshot>("library")).tracks[0].id, first.id);
+    assert.equal(await worker.request("media", { id: first.id, kind: "track" }), null);
+    await markMissingRemoteTracks(database, sourceId, new Set());
+    assert.equal((await worker.request<LibrarySnapshot>("library")).tracks[0].available, false);
+    assert.equal(await worker.request("remoteTrack", first.id), null);
+  } finally {
+    dispose();
+    await worker.close();
+    await cleanup(directory);
+  }
+});
 
 test("desktop storage reports real drive capacity and checks physical files behind virtual audio URIs", async () => {
   const directory = await temporary(), data = join(directory,"data"), file = join(directory,"Song.wav");

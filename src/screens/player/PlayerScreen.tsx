@@ -58,6 +58,7 @@ import { PlaybackCassetteArtwork } from '@/components/player/PlaybackCassetteArt
 import { PlayerArtwork } from '@/components/player/PlayerArtwork';
 import { PlayerDiscArtwork as DiscCover } from '@/components/player/PlayerDiscArtwork';
 import { useAppTheme } from "@/hooks/useAppTheme";
+import { Colors } from '../../theme/theme';
 import withObservables from '@nozbe/with-observables';
 import { useTranslation } from 'react-i18next';
 import Track from '../../database/models/Track';
@@ -1485,6 +1486,7 @@ export const PlayerControls = ({
             <PlayPauseButton
                 size={playPauseSize}
                 iconType="circle"
+                color={colors.text}
                 style={compact ? { padding: 2 } : styles?.mainControlButton}
             />
 
@@ -1619,10 +1621,7 @@ const PlayerFooter = ({
         castIconName = "desktop";
     }
 
-    let castColor = colors.textSecondary;
-    if (isCasting) {
-        castColor = isChromecastConnected ? "#60A5FA" : colors.accentLight;
-    }
+    const castColor = isCasting ? colors.accentLight : colors.textSecondary;
 
     let sleepTimerColor = colors.textSecondary;
     if (isServerRunning) {
@@ -1977,7 +1976,7 @@ const usePlayerActions = (track: Track, t: any) => {
 const PlayerScreenUI = ({
     track, album, artist, artists, tags, navigation, formatTimestamp, hasNext, hasPrevious, isFocused, hideLyrics = false
 }: PlayerScreenUIProps) => {
-    const { colors, fonts, layout, spacing, radii, fontWeights, shadows } = useAppTheme({ ignoreTheme: true });
+    const { colors, fonts, layout, spacing, radii, fontWeights, shadows } = useAppTheme();
     const { t } = useTranslation();
     const insets = useSafeAreaInsets();
     const { width: windowWidth, height: windowHeight, fontScale } = useScreenDimensions();
@@ -2069,7 +2068,7 @@ const PlayerScreenUI = ({
         prevTrackModel,
         nextCoverUrl,
         prevCoverUrl,
-        colors.background
+        Colors.background
     );
 
     const isTransitioning = useScreenTransition(isFocused, navigation);
@@ -2093,8 +2092,7 @@ const PlayerScreenUI = ({
     const playerVisualizerType = useSettingsStore(state => state.playerVisualizerType);
     const playerVisualizerColorMode = useSettingsStore(state => state.playerVisualizerColorMode);
     const playerVisualizerCustomColor = useSettingsStore(state => state.playerVisualizerCustomColor);
-    const visualizerAccent = useAppTheme().colors.accent;
-    const playerVisualizerColor = resolveVisualizerColor(playerVisualizerColorMode, visualizerAccent, playerVisualizerCustomColor);
+    const playerVisualizerColor = resolveVisualizerColor(playerVisualizerColorMode, colors.accent, playerVisualizerCustomColor);
     const playerCoverStyle = useSettingsStore(state => state.playerCoverStyle);
     const playerBackgroundStyle = useSettingsStore(state => state.playerBackgroundStyle);
     const showPlayerLyrics = useSettingsStore(state => state.showPlayerLyrics);
@@ -2261,7 +2259,7 @@ const PlayerScreenUI = ({
                     nextCoverColor={nextCoverColor}
                     nextTopGradientColor={nextTopGradientColor}
                     nextBottomGradientColor={nextBottomGradientColor}
-                    backgroundColor={colors.background}
+                    backgroundColor={Colors.background}
                 />
 
                 <View style={styles.safeArea}>
@@ -2588,7 +2586,7 @@ const getStyles = (
 ) => StyleSheet.create({
     container: {
         flex: 1,
-        backgroundColor: colors.background,
+        backgroundColor: Colors.background,
     },
     safeArea: {
         flex: 1,

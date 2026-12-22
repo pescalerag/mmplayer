@@ -54,7 +54,7 @@ import NotificationSettingsSheet from '@/components/sheets/NotificationSettingsS
 const { height: SCREEN_HEIGHT } = Dimensions.get('window');
 
 export default function GlobalBottomSheet() {
-  const { colors, fonts, layout } = useAppTheme();
+  const { colors, fonts, layout, spacing } = useAppTheme();
   const styles = React.useMemo(() => getStyles(colors, fonts, layout), [colors, fonts, layout]);
   const insets = useSafeAreaInsets();
 
@@ -284,7 +284,7 @@ export default function GlobalBottomSheet() {
             {
               maxHeight: getContainerMaxHeight(),
               paddingTop: isNonDraggable ? 24 : 14,
-              paddingBottom: Math.max(insets.bottom, 12),
+              paddingBottom: Platform.OS === 'android' ? insets.bottom + spacing.md : Math.max(insets.bottom, 12),
             },
             sheetAnimatedStyle,
           ]}

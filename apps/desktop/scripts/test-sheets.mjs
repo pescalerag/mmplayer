@@ -19,7 +19,7 @@ const output = resolve(root, '../../.tmp/desktop-sheets', String(Date.now()));
 await mkdir(resolve(output, 'music'), { recursive: true });
 for (const ext of ['mp3', 'flac']) await copyFile(resolve(root, 'test/fixtures/tone.' + ext), resolve(output, 'music/Sheet audit.' + ext));
 // The audit bridge is injected only in this test build; normal builds expose no test API.
-await build({ rendererPlugins: [{
+await build({ outDir: resolve(output, 'build'), rendererPlugins: [{
   name: 'sheet-integration-entry', enforce: 'pre',
   transform(source, id) {
     if (id.replaceAll('\\', '/').endsWith('/src/renderer/main.tsx')) {
@@ -60,7 +60,4 @@ child.on('exit', async code => {
     console.log(JSON.stringify(report.summary));
     process.exitCode = report.summary.fail || report.summary.unverified ? 1 : (code ?? 1);
   } catch { console.error('Sheet audit did not produce a complete report.'); process.exitCode = 1; }
-  // Do not leave the renderer's test bridge in the normal desktop build.
-  try { await build(); }
-  catch (error) { console.error('Could not restore normal desktop build:', error); process.exitCode = 1; }
 });

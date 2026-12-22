@@ -1,4 +1,5 @@
 import { openMetadataEditor, openPlaylistSelector, openBatchMenu } from '@/store/useUIStore';
+import { canEditTrackFile } from '@/utils/metadataBatch';
 import React, { useEffect, useRef, useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Animated } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -104,9 +105,9 @@ export default function MultiSelectActionBar() {
                     <Ionicons name="ellipsis-horizontal" size={24} color={colors.text} />
                 </TouchableOpacity>
 
-                <TouchableOpacity style={[styles.actionBtn, { backgroundColor: colors.overlayAlpha05, borderColor: '#333', borderWidth: 1 }]} onPress={handleEditMetadata}>
+                {selectedTracks.every(canEditTrackFile) && <TouchableOpacity style={[styles.actionBtn, { backgroundColor: colors.overlayAlpha05, borderColor: '#333', borderWidth: 1 }]} onPress={handleEditMetadata}>
                     <Ionicons name="pencil" size={20} color={colors.text} />
-                </TouchableOpacity>
+                </TouchableOpacity>}
 
                 <TouchableOpacity style={[styles.actionBtn, { backgroundColor: colors.accent }]} onPress={handleAddToPlaylist}>
                     <Ionicons name="add" size={26} color={colors.onAccent} />

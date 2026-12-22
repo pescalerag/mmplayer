@@ -37,6 +37,13 @@ describe('mobile LocalCast handoff', () => {
     expect(LocalCastPlaybackService.begin).toHaveBeenCalledWith('session', '', 0, false);
     expect(useCastStore.getState()).toMatchObject({ isLocalCastActive: true, castPosition: 0, isCastPlaying: false });
   });
+  it('hands a cloud track to LocalCast without replacing its native identity', async () => {
+    (TrackPlayer.getTrack as jest.Mock).mockResolvedValueOnce({ id: 'remote', cloudReference: { sourceId: 'source', trackId: 'remote' } });
+    await useCastStore.getState().startLocalCast();
+    expect(TrackPlayer.pause).toHaveBeenCalledWith(true);
+    expect(LocalCastService.start).toHaveBeenCalledWith(8080);
+    expect(LocalCastPlaybackService.begin).toHaveBeenCalledWith('session', 'remote', 34, true);
+  });
   it('handles a missing stored track and does not resume playback after a failed paused start', async () => {
     const state = usePlayerStore.getState();
     jest.spyOn(usePlayerStore, 'getState').mockReturnValue({ ...state, activeTrack: null });

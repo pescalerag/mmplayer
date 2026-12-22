@@ -119,6 +119,7 @@ describe('activityStatUtils', () => {
         topSongs: [{ id: '1', title: 'Test Song' }],
         topAlbums: [],
         topArtists: [],
+        topTags: [],
       },
       true,
       false

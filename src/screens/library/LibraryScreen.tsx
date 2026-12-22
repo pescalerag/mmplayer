@@ -6,6 +6,8 @@ import { ThemeHeaderAccent } from '../../components/layouts/ThemeHeaderAccent';
 import { useArtistRanking } from '../../hooks/useArtistRanking';
 import { useLibraryGridLayout, useScreenWidth } from '../../hooks/useScreenWidth';
 import { libraryAlbums, libraryTracks } from '../../services/LibraryDataSources';
+import { LIBRARY_TABS } from '../../../packages/core/src/appTabs';
+import CloudLibrarySection from '../cloud/CloudScreen';
 import { sortRatedArtists } from '../../utils/artistRanking';
 import { observeScreenData } from '../../utils/observeScreenData';
 import { scheduleScreenRefresh } from '../../utils/scheduleScreenRefresh';
@@ -23,9 +25,10 @@ import { useCascadeEntry } from '@/hooks/useCascadeEntry';
 import { LibraryFilterSectionContext, useLibraryFilters } from '@/hooks/useLibraryFilters';
 import { AlbumFilters, AlbumTrackStats, hasAlbumFilters, matchesAlbumFilters, needsAlbumTrackStats, sortLibraryAlbums, summarizeAlbumTracks } from '@/utils/albumFilters';
 import { RankedAlbum, sortAlbumRatings } from '@/utils/albumRanking';
-import { FilterSection, filteredTrackContext, hasSectionFilters, matchesArtistFilters, matchesFolderFilters, matchesPlaylistFilters, matchesTrackFilters } from '@/utils/libraryFilters';
+import { filteredTrackContext, hasSectionFilters, matchesArtistFilters, matchesFolderFilters, matchesPlaylistFilters, matchesTrackFilters } from '@/utils/libraryFilters';
 import { Ionicons } from '@expo/vector-icons';
 import { Q } from '@nozbe/watermelondb';
+import { trackFolderPath } from '@/utils/libraryFolder';
 import withObservables from '@nozbe/with-observables';
 import { RouteProp, useFocusEffect, useIsFocused, useNavigation, useRoute, useScrollToTop } from '@react-navigation/native';
 import { FlashList } from '@shopify/flash-list';
@@ -48,6 +51,7 @@ import Playlist from '../../database/models/Playlist';
 import Track from '../../database/models/Track';
 import { usePlaybackState } from '../../hooks/usePlaybackState';
 import { LibraryNavigationProp, LibraryStackParamList } from '../../navigation/types';
+import { getRequestedLibraryTab } from '../../navigation/tabNavigation';
 import { LibraryRefreshService } from '../../services/LibraryRefreshService';
 import { SmartList, SmartListService } from '../../services/SmartListService';
 
@@ -272,18 +276,19 @@ const AlbumList = ({ albums, albumTrackStats, albumFilters, bottomOffset, topOff
     const cascade = useCascadeEntry();
 
     const ratingOrder = sortOption === 'rating_desc' || sortOption === 'rating_asc';
-    const ranking = useAlbumRanking(ratingOrder);
+    const needsRanking = ratingOrder || albumFilters.hideFullyRated;
+    const ranking = useAlbumRanking(needsRanking);
     const ranked = React.useMemo(() => {
         if (sortOption !== 'rating_desc' && sortOption !== 'rating_asc') return [];
         return sortAlbumRatings(ranking.data, sortOption, true);
     }, [ranking.data, sortOption]);
-    const ratingById = React.useMemo(() => new Map(ranked.map(item => [item.album.id, item])), [ranked]);
+    const ratingById = React.useMemo(() => new Map(ranking.data.map(item => [item.album.id, item])), [ranking.data]);
     const sortedAlbums = React.useMemo(() => {
         const ordered = ratingOrder ? ranked.map(item => item.album) : sortLibraryAlbums(albums, sortOption ?? 'name_asc');
-        return ordered.filter(album => matchesAlbumFilters(album, albumTrackStats, albumFilters));
-    }, [albums, sortOption, ratingOrder, ranked, albumTrackStats, albumFilters]);
+        return ordered.filter(album => matchesAlbumFilters(album, albumTrackStats, albumFilters, ratingById.get(album.id)));
+    }, [albums, sortOption, ratingOrder, ranked, albumTrackStats, albumFilters, ratingById]);
 
-    if (ratingOrder && (ranking.loading || ranking.error)) {
+    if (needsRanking && (ranking.loading || ranking.error)) {
         return <RankingLoadState error={ranking.error} onRetry={ranking.retry} topOffset={topOffset} />;
     }
     return (
@@ -300,7 +305,7 @@ const AlbumList = ({ albums, albumTrackStats, albumFilters, bottomOffset, topOff
                         entering={target === 'Cell' ? cascade.row(index, numColumns) : undefined}
                         style={{ minHeight: cardWidth + 45, width: '100%', alignItems }}
                     >
-                        <EnhancedAlbumCard album={item} rating={ratingById.get(item.id)} />
+                        <EnhancedAlbumCard album={item} rating={ratingOrder ? ratingById.get(item.id) : undefined} />
                     </Animated.View>
                 );
             }}
@@ -1009,26 +1014,26 @@ const FolderList = ({ tracks, bottomOffset, topOffset, scrollRef }: { tracks: Tr
     const folders = React.useMemo(() => {
         const map = new Map<string, { path: string; name: string; trackCount: number; tracks: Track[] }>();
         for (const track of tracks) {
-            const lastSlash = track.fileUrl.lastIndexOf('/');
-            if (lastSlash === -1) continue;
-            const dirPath = track.fileUrl.substring(0, lastSlash);
+            const dirPath = trackFolderPath(track);
+            if (dirPath === null) continue;
 
             const existing = map.get(dirPath);
             if (existing) {
                 existing.trackCount++;
                 existing.tracks.push(track);
             } else {
-                const name = dirPath.substring(dirPath.lastIndexOf('/') + 1);
+                const name = track.sourceId ? track.remoteFolderName || t('navigation.cloud')
+                    : safeDecodeURIComponent(dirPath.substring(dirPath.lastIndexOf('/') + 1));
                 map.set(dirPath, {
                     path: dirPath,
-                    name: safeDecodeURIComponent(name),
+                    name,
                     trackCount: 1,
                     tracks: [track],
                 });
             }
         }
         return Array.from(map.values()).filter(folder => matchesFolderFilters(folder.tracks, filtering.filters, filtering.index)).sort((a, b) => nameCollator.compare(a.name, b.name));
-    }, [tracks, filtering.filters, filtering.index]);
+    }, [tracks, filtering.filters, filtering.index, t]);
 
     const handleOpenFolder = React.useCallback((folder: Folder) => {
         navigation.navigate('FolderDetail', { folderPath: folder.path, folderName: folder.name }, { pop: true });
@@ -1071,7 +1076,8 @@ const FolderList = ({ tracks, bottomOffset, topOffset, scrollRef }: { tracks: Tr
 };
 
 const EnhancedFolderList = withObservables([], () => ({
-    data: observeScreenData(() => database.collections.get<Track>('tracks').query().observeWithColumns(['file_url', 'last_modified'])),
+    data: observeScreenData(() => database.collections.get<Track>('tracks').query()
+        .observeWithColumns(['file_url', 'last_modified', 'source_id', 'remote_folder_id', 'remote_folder_name'])),
 }))(function LoadedFolders({ data, ...props }: Omit<React.ComponentProps<typeof FolderList>, 'tracks'> & { data?: Track[] }) {
     return <InvisibleScreenContent ready={!!data}>{data && <FolderList {...props} tracks={data} />}</InvisibleScreenContent>;
 });
@@ -1106,31 +1112,24 @@ export default function LibraryScreen() {
         }
     };
 
-    // Convertir el order del store a rutas
-    const [index, setIndex] = useState(0);
-    const routes = React.useMemo(() => {
-        return libraryTabsOrder.map(key => {
-            let title = '';
-            switch (key) {
-                case 'albums': title = t('library.albums'); break;
-                case 'playlists': title = t('library.playlists'); break;
-                case 'artists': title = t('library.artists'); break;
-                case 'folders': title = t('library.folders'); break;
-                case 'tracks': title = t('library.songs'); break;
-            }
-            return { key, title };
-        });
-    }, [libraryTabsOrder, t]);
+    const navigation = useNavigation<LibraryNavigationProp>();
+    const { params } = useRoute<RouteProp<LibraryStackParamList, 'Library'>>();
+    const handledParams = useRef<typeof params>(undefined);
+    const routes = React.useMemo(() => libraryTabsOrder.flatMap(key =>
+        LIBRARY_TABS.filter(tab => tab.id === key).map(tab => ({ key, title: t(tab.labelKey) }))
+    ), [libraryTabsOrder, t]);
 
-    const libraryNavigation = useNavigation<LibraryNavigationProp>();
-    const route = useRoute<RouteProp<LibraryStackParamList, 'Library'>>();
+    const requestedTab = getRequestedLibraryTab(params);
+    const requestedIndex = routes.findIndex(item => item.key === requestedTab);
+    const [index, setIndex] = useState(() => Math.max(0, requestedIndex));
     useEffect(() => {
-        if (route.params?.tab !== 'albums') return;
-        const albumIndex = routes.findIndex(item => item.key === 'albums');
-        if (albumIndex >= 0) setIndex(albumIndex);
-        libraryNavigation.setParams({ tab: undefined });
-    }, [route.params?.tab, routes, libraryNavigation]);
+        if (!requestedTab || handledParams.current === params) return;
+        handledParams.current = params;
+        if (requestedIndex >= 0) setIndex(requestedIndex);
+        navigation.setParams({ tab: undefined });
+    }, [params, requestedTab, requestedIndex, navigation]);
     const activeTab = routes[index]?.key || 'albums';
+    const isCloud = activeTab === 'cloud';
 
     // Estado para guardar la altura dinámica del Título + Selectores
     const [headerHeight, setHeaderHeight] = useState(130);
@@ -1138,7 +1137,8 @@ export default function LibraryScreen() {
     const albumSort = useLibraryStore(state => state.albumSort);
     const albumFilters = useLibraryStore(state => state.albumFilters);
     const sectionFilters = useLibraryStore(state => state.sectionFilters);
-    const hasActiveFilters = activeTab === 'albums' ? hasAlbumFilters(albumFilters) : hasSectionFilters(sectionFilters[activeTab as FilterSection]);
+    const hasActiveFilters = activeTab === 'albums' ? hasAlbumFilters(albumFilters)
+        : !isCloud && hasSectionFilters(sectionFilters[activeTab]);
     const artistSort = useLibraryStore(state => state.artistSort);
     const playlistSort = useLibraryStore(state => state.playlistSort);
     const trackSort = useLibraryStore(state => state.trackSort);
@@ -1157,10 +1157,6 @@ export default function LibraryScreen() {
 
     const flatListRef = useRef<any>(null);
     useScrollToTop(flatListRef);
-
-    const navigation = useNavigation<LibraryNavigationProp>();
-
-
 
     useEffect(() => {
         const tabNavigator: any = navigation.getParent();
@@ -1186,6 +1182,7 @@ export default function LibraryScreen() {
             case 'folders': return <EnhancedFolderList bottomOffset={bottomOffset} topOffset={headerHeight + 20} scrollRef={flatListRef} />;
             case 'tracks': return <EnhancedTrackList sortOption={trackSort} bottomOffset={bottomOffset} topOffset={headerHeight + 20} scrollRef={flatListRef} />;
             case 'playlists': return <EnhancedPlaylistsList playlistFilter={playlistFilter} sortOption={playlistSort} bottomOffset={bottomOffset} topOffset={headerHeight + 20} scrollRef={flatListRef} selectorRef={playlistSelectorRef} />;
+            case 'cloud': return <CloudLibrarySection topOffset={headerHeight + 20} bottomOffset={bottomOffset} />;
             default: return <InvisibleScreenContent />;
         }
     };
@@ -1201,7 +1198,7 @@ export default function LibraryScreen() {
 
             {/* 1. CAPA DE LISTAS (AL FONDO) */}
             <View style={StyleSheet.absoluteFill}>
-                <LibraryFilterSectionContext.Provider value={activeTab as FilterSection | 'albums'}>
+                <LibraryFilterSectionContext.Provider value={isCloud ? null : activeTab}>
                     <TabView
                         navigationState={{ index, routes }}
                         renderScene={renderScene}
@@ -1255,7 +1252,7 @@ export default function LibraryScreen() {
                             style={styles.filterButton}
                             accessibilityLabel={t('library_tutorial.help_btn')}
                         />
-                        <TouchableOpacity
+                        {!isCloud && <TouchableOpacity
                             onPress={() => { void LibraryRefreshService.refresh().catch(error => console.error('Manual library scan failed:', error)); }}
                             style={styles.filterButton}
                             activeOpacity={0.7}
@@ -1266,8 +1263,8 @@ export default function LibraryScreen() {
                                 size={20}
                                 color={colors.text}
                             />
-                        </TouchableOpacity>
-                        {(
+                        </TouchableOpacity>}
+                        {!isCloud && (
                             <TouchableOpacity
                                 onPress={() => openSortModal({ activeTab, activeSort: getActiveSortOption() })}
                                 style={styles.filterButton}
@@ -1321,7 +1318,7 @@ export default function LibraryScreen() {
                             <TouchableOpacity
                                 testID={`library-tab-${route.key}`}
                                 accessibilityRole="tab"
-                                accessibilityState={{ selected: index === i }}
+                                aria-selected={index === i}
                                 style={[
                                     styles.tabButton,
                                     index === i && { backgroundColor: colors.accent },

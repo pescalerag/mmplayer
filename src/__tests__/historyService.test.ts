@@ -1,5 +1,53 @@
 import { HistoryService } from '../services/HistoryService';
 import { database } from '../database';
+import { usePlayerStore } from '../store/usePlayerStore';
+
+describe('recent folders', () => {
+  const legacyId = 'file:///music/2026';
+  const path = `${legacyId}-live/Mix%20set`;
+  const title = 'Mix set';
+
+  function mockFolderTracks(...fileUrls: string[]) {
+    const fetch = jest.fn().mockResolvedValue(fileUrls.map(fileUrl => ({ fileUrl })));
+    jest.mocked(database.get).mockReturnValueOnce({ query: () => ({ fetch }) } as never);
+  }
+
+  it('stores the entire folder path and replaces the matching old entry', async () => {
+    const { recentMedia } = usePlayerStore.getState();
+    const entry = { id: legacyId, type: 'folder' as const, context: 'manual' as const, title, subtitle: 'Carpeta', imageUrl: null };
+    const otherFolder = { ...entry, title: 'Another folder', timestamp: 2 };
+    const track = { ...entry, type: 'track' as const, timestamp: 1 };
+    usePlayerStore.setState({ recentMedia: [{ ...entry, timestamp: 3 }, otherFolder, track] });
+    try {
+      await HistoryService.updateUIRecents({ ...entry, id: path });
+      expect(usePlayerStore.getState().recentMedia).toEqual([
+        { id: path, type: 'folder', title, subtitle: 'Carpeta', imageUrl: null, timestamp: expect.any(Number) },
+        otherFolder,
+        track,
+      ]);
+    } finally {
+      usePlayerStore.setState({ recentMedia });
+    }
+  });
+
+  it('matches folder paths exactly, including when the display name has changed', async () => {
+    mockFolderTracks(`${path}/a.mp3`);
+    await expect(HistoryService.resolveRecentFolder(path, title)).resolves.toBe(path);
+    mockFolderTracks(`${path}/a.mp3`);
+    await expect(HistoryService.resolveRecentFolder(path, 'Otro título')).resolves.toBe(path);
+  });
+
+  it('recovers a unique truncated folder by name and rejects ambiguous or missing paths', async () => {
+    mockFolderTracks('broken-url', `${legacyId}/other.mp3`, `${path}/a.mp3`, `${path}/b.mp3`);
+    await expect(HistoryService.resolveRecentFolder(legacyId, title)).resolves.toBe(path);
+    mockFolderTracks(`${path}/a.mp3`, `${legacyId}-other/Mix%20set/a.mp3`);
+    await expect(HistoryService.resolveRecentFolder(legacyId, title)).resolves.toBeNull();
+    mockFolderTracks(`${legacyId}-other/Other%20set/a.mp3`);
+    await expect(HistoryService.resolveRecentFolder(legacyId, title)).resolves.toBeNull();
+    mockFolderTracks(`${path}-other/Mix%20set/a.mp3`);
+    await expect(HistoryService.resolveRecentFolder(path, title)).resolves.toBeNull();
+  });
+});
 
 describe('HistoryService - Stats Calculation', () => {
   beforeEach(() => {
@@ -200,6 +248,56 @@ describe('HistoryService - Stats Calculation', () => {
   });
 
   describe('getDetailedStatsForPeriod edge cases', () => {
+    it.each(['duration', 'plays'] as const)('ranks captured tags by %s and counts each listen per tag once', async metric => {
+      const records = [
+        { id: 'a', itemId: 'track', durationPlayed: 180 },
+        { id: 'b', itemId: 'track', durationPlayed: 30 },
+        { id: 'c', itemId: 'track', durationPlayed: 30 },
+      ];
+      const rows: Record<string, object[]> = {
+        playback_history: records,
+        playback_history_tags: [
+          { historyId: 'a', tagId: 'long', scope: 'track' },
+          { historyId: 'a', tagId: 'long', scope: 'album' },
+          { historyId: 'b', tagId: 'frequent', scope: 'album' },
+          { historyId: 'c', tagId: 'frequent', scope: 'album' },
+          { historyId: 'a', tagId: 'deleted' },
+          { historyId: 'outdated', tagId: 'frequent' },
+        ],
+        tags: [
+          { id: 'long', name: 'Long', color: '#cc4400' },
+          { id: 'frequent', name: 'Frequent', color: '#008844' },
+        ],
+      };
+      (database.collections.get as jest.Mock).mockImplementation((table: string) => ({
+        query: () => ({ fetch: async () => rows[table] ?? [] }),
+      }));
+      const stats = await HistoryService.getDetailedStatsForPeriod('all', metric);
+      const long = { ...rows.tags[0], plays: 1, duration: 180 };
+      const frequent = { ...rows.tags[1], plays: 2, duration: 60 };
+      expect(stats.topTags).toEqual(metric === 'duration' ? [long, frequent] : [frequent, long]);
+    });
+
+    it('keeps listening totals when the tag lookup fails', async () => {
+      const warning = jest.spyOn(console, 'warn').mockImplementation(() => {});
+      try {
+        (database.collections.get as jest.Mock).mockImplementation((table: string) => ({
+          query: () => ({
+            fetch: async () => {
+              if (table === 'playback_history_tags') throw new Error('Tags unavailable');
+              return table === 'playback_history' ? [{ id: 'a', itemId: 'track', durationPlayed: 90 }] : [];
+            },
+          }),
+        }));
+        await expect(HistoryService.getDetailedStatsForPeriod('day', 'duration')).resolves.toMatchObject({
+          totalPlays: 1,
+          topTags: [],
+        });
+      } finally {
+        warning.mockRestore();
+      }
+    });
+
     it('returns empty lists and zero totals when no history records exist', async () => {
       (database.collections.get as jest.Mock).mockReturnValue({
         query: jest.fn().mockReturnValue({
@@ -214,6 +312,7 @@ describe('HistoryService - Stats Calculation', () => {
         topSongs: [],
         topAlbums: [],
         topArtists: [],
+        topTags: [],
       });
     });
 

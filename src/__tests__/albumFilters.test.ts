@@ -1,5 +1,6 @@
 import { albumYear, createAlbumFilterDraft, summarizeAlbumTracks, hasAlbumFilters, needsAlbumTrackStats, EMPTY_ALBUM_FILTERS, matchesAlbumFilters, parseAlbumFilterDraft, sortLibraryAlbums } from '../utils/albumFilters';
 import { useLibraryStore } from '../store/useLibraryStore';
+import { calculateAlbumRatings } from '../utils/albumRanking';
 
 const albums = [
   { id: 'a', title: 'Zeta', year: 2000, isPinned: false },
@@ -51,11 +52,30 @@ it('rejects invalid and inverted ranges without treating blanks as zero', () => 
 it('persists filters independently of the chosen order and clears them', () => {
   const store = useLibraryStore.getState();
   store.setAlbumSort('rating_desc');
-  const filters = { ...EMPTY_ALBUM_FILTERS, minTracks: 5, maxTracks: 20, minYear: 1990, maxYear: null };
+  const filters = { ...EMPTY_ALBUM_FILTERS, minTracks: 5, maxTracks: 20, minYear: 1990, maxYear: null, hideFullyRated: true };
   store.setAlbumFilters(filters);
   expect(useLibraryStore.getState()).toMatchObject({ albumSort: 'rating_desc', albumFilters: filters });
   store.setAlbumFilters(EMPTY_ALBUM_FILTERS);
   expect(useLibraryStore.getState().albumFilters).toEqual(EMPTY_ALBUM_FILTERS);
+});
+
+it('hides only albums whose tracks are all rated, independent of their average', () => {
+  const filters = { ...EMPTY_ALBUM_FILTERS, hideFullyRated: true };
+  const [completed, incomplete, unrated, empty] = calculateAlbumRatings(albums, [
+    { albumId: 'a', rating: 2 }, { albumId: 'a', rating: 4 },
+    { albumId: 'b', rating: 5 }, { albumId: 'b', rating: null },
+    { albumId: 'c', rating: null },
+  ]);
+
+  expect(hasAlbumFilters(filters)).toBe(true);
+  expect(needsAlbumTrackStats(filters)).toBe(false);
+  expect(matchesAlbumFilters(completed.album, counts, EMPTY_ALBUM_FILTERS, completed)).toBe(true);
+  expect(matchesAlbumFilters(completed.album, counts, filters, completed)).toBe(false);
+  for (const rating of [incomplete, unrated, empty]) {
+    expect(matchesAlbumFilters(rating.album, counts, filters, rating)).toBe(true);
+  }
+  expect(matchesAlbumFilters(empty.album, counts, filters)).toBe(true);
+  expect(matchesAlbumFilters(incomplete.album, counts, { ...filters, maxTracks: 10 }, incomplete)).toBe(false);
 });
 
 it('combines duration in minutes and the average of rated songs, updating after edits', () => {

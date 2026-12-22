@@ -239,6 +239,7 @@ export default function TagManagerModal() {
 const getStyles = (colors: any, fonts: any, layout: any) => StyleSheet.create({
   container: {
     width: '100%',
+    flexShrink: 1,
   },
   header: {
     marginBottom: 20,
@@ -272,6 +273,7 @@ const getStyles = (colors: any, fonts: any, layout: any) => StyleSheet.create({
   },
   tagsContainer: {
     height: 180,
+    flexShrink: 1,
     marginBottom: 15,
   },
   tagsScrollView: {

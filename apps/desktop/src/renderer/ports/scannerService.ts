@@ -7,6 +7,7 @@ import { useSyncStore } from "../../../../../src/store/useSyncStore";
 import { ArtistImageService } from "../../../../../src/services/ArtistImageService";
 import { AlbumCoverService } from "../../../../../src/services/AlbumCoverService";
 import type Track from "../../../../../src/database/models/Track";
+import { localOrigin } from "../../../../../src/database/localOrigin";
 import type Album from "../../../../../src/database/models/Album";
 import type Artist from "../../../../../src/database/models/Artist";
 import i18n from "../../../../../src/constants/i18n";
@@ -101,7 +102,7 @@ export function reviewMissingDesktopFiles(): Promise<void> {
   if (missingReview) return missingReview;
   missingReview = (async () => {
     const findMissing = async () => {
-      const tracks = await database.get<Track>("tracks").query().fetch();
+      const tracks = await database.get<Track>("tracks").query(localOrigin).fetch();
       const exists = await window.mmplayer.invoke("fileSystem", {
         op: "checkFiles", uris: tracks.map(track => track.fileUrl),
       }) as boolean[];
@@ -334,7 +335,7 @@ export const ScannerService = {
       const tracksCollection = database.collections.get<Track>("tracks");
       const cleanFolder = folderPath.replace(/\/+$/, "");
       const allTracks = await tracksCollection
-        .query(Q.where("file_url", Q.like(`${cleanFolder}%`)))
+        .query(Q.where("file_url", Q.like(`${cleanFolder}%`)), localOrigin)
         .fetch();
 
       const tracksToDelete = allTracks.filter((t) => {
@@ -364,7 +365,7 @@ export const ScannerService = {
       await syncExclusionsToWorker();
       const tracksCollection = database.collections.get<Track>("tracks");
       const tracksToDelete = await tracksCollection
-        .query(Q.where("file_url", songPath))
+        .query(Q.where("file_url", songPath), localOrigin)
         .fetch();
       await deleteTracksAndRelations(tracksToDelete);
     } catch (error) {
@@ -384,7 +385,7 @@ export const ScannerService = {
       await syncExclusionsToWorker();
       const tracksCollection = database.collections.get<Track>("tracks");
       const tracksToDelete = await tracksCollection
-        .query(Q.where("file_url", Q.oneOf(songPaths)))
+        .query(Q.where("file_url", Q.oneOf(songPaths)), localOrigin)
         .fetch();
       await deleteTracksAndRelations(tracksToDelete);
     } catch (error) {
@@ -413,6 +414,7 @@ export const ScannerService = {
       const tracksCollection = database.collections.get<Track>("tracks");
       const tracksWithoutGain = await tracksCollection
         .query(
+          localOrigin,
           Q.or(
             Q.where("replay_gain", Q.eq(null as any)),
             Q.where("replay_peak", Q.eq(null as any)),

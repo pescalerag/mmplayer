@@ -21,6 +21,7 @@ export default class Album extends Model {
   get title(): string { return getAlbumDisplayTitle(this.storedTitle); }
   set title(value: string) { this.storedTitle = value; }
   @text("normalized_title") normalizedTitle: string;
+  @field("source_id") sourceId: string | null;
   @field("year") year: number | null; // isOptional en schema
   @text("cover_url") coverUrl: string | null; // isOptional en schema
   @text("cover_color") coverColor: string | null;

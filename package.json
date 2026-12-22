@@ -1,8 +1,12 @@
 {
   "name": "mmplayer",
   "main": "index.js",
-  "version": "3.0.0",
-  "workspaces": ["apps/desktop", "packages/*"],
+  "version": "3.1.0",
+  "workspaces": [
+    "apps/desktop",
+    "apps/server",
+    "packages/*"
+  ],
   "scripts": {
     "generate:localcast": "node ./scripts/generate-localcast-audio.cjs",
     "start": "expo start",
@@ -19,6 +23,10 @@
     "desktop:test": "npm run test --workspace=@mmplayer/desktop",
     "desktop:test:beta": "npm run test:beta --workspace=@mmplayer/desktop",
     "desktop:test:sheets": "npm run test:sheets --workspace=@mmplayer/desktop",
+    "server": "npm run start --workspace=@mmplayer/server",
+    "server:test": "npm run test --workspace=@mmplayer/server",
+    "preserver:test:coverage": "node -e \"require('node:fs').mkdirSync('coverage', { recursive: true })\"",
+    "server:test:coverage": "node --test --experimental-test-coverage --test-coverage-include=apps/server/src/*.mjs --test-coverage-include=packages/core/src/byteRange.ts --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=coverage/server-lcov.info apps/server/test/server.test.mjs",
     "lint": "expo lint",
     "test": "jest",
     "test:coverage": "jest --coverage",
@@ -61,6 +69,7 @@
     "expo-navigation-bar": "~5.0.10",
     "expo-network": "^56.0.5",
     "expo-router": "~6.0.23",
+    "expo-secure-store": "~15.0.8",
     "expo-sharing": "~14.0.8",
     "expo-splash-screen": "~31.0.13",
     "expo-status-bar": "~3.0.9",

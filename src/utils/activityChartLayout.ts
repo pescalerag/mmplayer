@@ -16,7 +16,7 @@ export function getCompactChartLayout(width: number, count: number) {
   const tickCount = Math.min(count, Math.max(1, Math.floor(availableWidth / 44)));
   const ticks = Array.from({ length: tickCount }, (_, position) => {
     const index = tickCount === 1 ? 0 : Math.round(position * (count - 1) / (tickCount - 1));
-    const center = index * (barWidth + gap) + barWidth / 2;
+    const center = (index + 0.5) * availableWidth / count;
     return { index, width: tickWidth, left: Math.max(0, Math.min(availableWidth - tickWidth, center - tickWidth / 2)) };
   });
   return { barWidth, gap, ticks };

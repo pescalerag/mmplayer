@@ -1,40 +1,34 @@
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
 import DraggableFlatList, { RenderItemParams } from 'react-native-draggable-flatlist';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { Ionicons } from '@expo/vector-icons';
 import { useSheetProps } from '@/hooks/useSheetProps';
-import { LibraryTabType, useSettingsStore } from '../../store/useSettingsStore';
+import { useSettingsStore } from '../../store/useSettingsStore';
+import { LIBRARY_TABS } from '../../../packages/core/src/appTabs';
 import { saveSettingsAndRestart } from '../../utils/restartHelper';
 import { DraggableTabItem } from '@/components/common/DraggableTabItem';
 import { useAppTheme } from '@/hooks/useAppTheme';
 
-const ALL_TABS: { id: LibraryTabType, labelKey: string, icon: any }[] = [
-  { id: 'albums', labelKey: 'library.albums', icon: 'albums' },
-  { id: 'playlists', labelKey: 'library.playlists', icon: 'list' },
-  { id: 'artists', labelKey: 'library.artists', icon: 'people' },
-  { id: 'folders', labelKey: 'library.folders', icon: 'folder' },
-  { id: 'tracks', labelKey: 'library.songs', icon: 'musical-notes' },
-];
+type LibraryTab = typeof LIBRARY_TABS[number];
 
 export default function LibraryTabsOrderSheet() {
   const { t } = useTranslation();
   const { colors } = useAppTheme();
+  const { height } = useWindowDimensions();
   const { close: closeSheet } = useSheetProps('library-tabs-order');
   const { libraryTabsOrder } = useSettingsStore();
 
-  const [data, setData] = useState(ALL_TABS);
+  const [data, setData] = useState<LibraryTab[]>([...LIBRARY_TABS]);
   const [isRestarting, setIsRestarting] = useState(false);
 
   // Sync initially
   useEffect(() => {
-    const ordered = libraryTabsOrder.map(tabId => ALL_TABS.find(t => t.id === tabId)!).filter(Boolean);
-    const missing = ALL_TABS.filter(t => !libraryTabsOrder.includes(t.id));
-    setData([...ordered, ...missing]);
+    setData(libraryTabsOrder.flatMap(id => LIBRARY_TABS.filter(tab => tab.id === id)));
   }, [libraryTabsOrder]);
 
-  const onDragEnd = ({ data }: { data: typeof ALL_TABS }) => {
+  const onDragEnd = ({ data }: { data: LibraryTab[] }) => {
     setData(data);
   };
 
@@ -49,7 +43,7 @@ export default function LibraryTabsOrderSheet() {
     closeSheet();
   };
 
-  const renderItem = ({ item, drag, isActive }: RenderItemParams<typeof ALL_TABS[0]>) => {
+  const renderItem = ({ item, drag, isActive }: RenderItemParams<LibraryTab>) => {
     return (
       <DraggableTabItem
         icon={item.icon}
@@ -61,7 +55,7 @@ export default function LibraryTabsOrderSheet() {
   };
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, { height: Math.min(height * 0.7, 520) }]}>
       <View style={styles.header}>
         <Text style={styles.title}>{t('settings.library_tabs_title') || 'Pestañas de la biblioteca'}</Text>
         <Text style={styles.subtitle}>{t('settings.library_tabs_subtitle') || 'Personaliza la biblioteca'}</Text>
@@ -71,9 +65,10 @@ export default function LibraryTabsOrderSheet() {
         {t('settings.drag_to_reorder_library_tabs') || 'Orden de las pestañas (Mantén presionado para mover)'}
       </Text>
 
-      <GestureHandlerRootView style={{ height: 350 }}>
+      <GestureHandlerRootView style={styles.list}>
         <DraggableFlatList
           data={data}
+          containerStyle={styles.list}
           onDragEnd={onDragEnd}
           keyExtractor={(item) => item.id}
           renderItem={renderItem}
@@ -84,6 +79,7 @@ export default function LibraryTabsOrderSheet() {
 
       <View style={styles.footer}>
         <TouchableOpacity
+          accessibilityRole="button"
           style={[styles.confirmButton, { backgroundColor: colors.accent }, isRestarting && { opacity: 0.7 }]}
           onPress={handleConfirmAndRestart}
           disabled={isRestarting}
@@ -107,6 +103,7 @@ export default function LibraryTabsOrderSheet() {
 const styles = StyleSheet.create({
   container: {
     width: '100%',
+    flexShrink: 1,
   },
   header: {
     paddingBottom: 20,
@@ -133,11 +130,16 @@ const styles = StyleSheet.create({
     color: '#B3B3B3',
     marginVertical: 12,
   },
+  list: {
+    flex: 1,
+    minHeight: 0,
+  },
   listContent: {
     paddingTop: 10,
     paddingBottom: 40,
   },
   footer: {
+    flexShrink: 0,
     paddingTop: 10,
   },
   confirmButton: {

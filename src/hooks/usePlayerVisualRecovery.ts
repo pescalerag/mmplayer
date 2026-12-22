@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { AppState } from 'react-native';
+import { AppState, type AppStateStatus } from 'react-native';
 
 // Refresh native visuals once after returning from the background. If another
 // screen is open, defer the refresh until PlayerScreen becomes visible.
@@ -9,20 +9,19 @@ export function usePlayerVisualRecovery(isFocused: boolean) {
     const pending = useRef(false);
 
     useEffect(() => {
-        const refreshIfVisible = () => {
-            if (isFocused && AppState.currentState === 'active' && pending.current) {
-                pending.current = false;
-                setRevision(value => value + 1);
-            }
-        };
-        refreshIfVisible();
-        const subscription = AppState.addEventListener('change', state => {
+        const updateState = (state: AppStateStatus) => {
             if (state === 'active' && previousState.current !== 'active') {
                 pending.current = true;
             }
             previousState.current = state;
-            refreshIfVisible();
-        });
+            if (isFocused && state === 'active' && pending.current) {
+                pending.current = false;
+                setRevision(value => value + 1);
+            }
+        };
+        const subscription = AppState.addEventListener('change', updateState);
+        // Catch a foreground transition that happened before this listener was installed.
+        updateState(AppState.currentState);
         return () => subscription.remove();
     }, [isFocused]);
 

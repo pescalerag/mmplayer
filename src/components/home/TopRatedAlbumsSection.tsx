@@ -12,6 +12,7 @@ import { useCascadeEntry } from '../../hooks/useCascadeEntry';
 import { getTopRatedAlbums } from '../../utils/albumRanking';
 import { useLibraryStore } from '../../store/useLibraryStore';
 import { openAlbumMenu } from '../../store/useUIStore';
+import { openLibraryTab } from '../../navigation/tabNavigation';
 
 export function TopRatedAlbumsSection({ cardSize = 120, itemGap = 12 }: { cardSize?: number; itemGap?: number }) {
   const { data, error, loading, showLoader, retry } = useAlbumRanking();
@@ -22,7 +23,7 @@ export function TopRatedAlbumsSection({ cardSize = 120, itemGap = 12 }: { cardSi
   const top = React.useMemo(() => getTopRatedAlbums(data), [data]);
   const viewAll = () => {
     useLibraryStore.getState().setAlbumSort('rating_desc');
-    navigation.navigate('Biblioteca', { screen: 'Library', params: { tab: 'albums' } });
+    openLibraryTab(navigation, 'albums');
   };
   if (showLoader) return <ActivityIndicator color={colors.accent} />;
   if (error) return <TouchableOpacity onPress={retry}><Text style={{ color: colors.text, textAlign: 'center' }}>{t('album_ranking.load_error')}</Text></TouchableOpacity>;

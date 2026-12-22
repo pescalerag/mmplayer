@@ -3,7 +3,7 @@
     "name": "MMPlayer",
     "slug": "mmplayer",
     "icon": "./src/assets/images/icon.png",
-    "version": "3.0.0",
+    "version": "3.1.0",
     "orientation": "portrait",
     "scheme": ["mmplayer", "trackplayer"],
     "userInterfaceStyle": "automatic",
@@ -38,7 +38,7 @@
         "monochromeImage": "./src/assets/images/splash-icon.png"
       },
       "package": "com.pescalerag.mmplayer",
-      "versionCode": 35,
+      "versionCode": 36,
       "newArchEnabled": true,
       "navigationBar": {
         "barStyle": "light-content",
@@ -211,7 +211,8 @@
       ],
       "./plugins/withAdaptiveIconFallbacks",
       "./plugins/withAndroidAuto",
-      "./plugins/withAudioFileIntents"
+      "./plugins/withAudioFileIntents",
+      "expo-secure-store"
     ],
     "web": {
       "output": "static"

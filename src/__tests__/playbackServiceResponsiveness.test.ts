@@ -140,6 +140,31 @@ it('adds reported browser listening to the existing listen and saves it once on 
 
 const settle = async () => { for (let i = 0; i < 12; i++) await Promise.resolve(); };
 
+it('saves the duration reported by playback once for the matching remote track', async () => {
+  jest.clearAllMocks();
+  const state = usePlayerStore.getState();
+  const previous = state.activeTrack;
+  const fields = { id: 'driveTrack', sourceId: 'drive-folder', duration: 0 };
+  const track = Object.assign(fields, {
+    update: jest.fn(async (change: (record: typeof fields) => void) => change(fields)),
+  });
+  try {
+    Object.assign(state, { activeTrack: track });
+    PlaybackTimeTracker.addReportedSeconds('driveTrack-instance', 1);
+    await PlaybackService();
+    const progress = (TrackPlayer.addEventListener as jest.Mock).mock.calls.find(([type]) => type === Event.PlaybackProgressUpdated)![1];
+    await progress({ trackId: 'other-instance', position: 1, duration: 500 });
+    await progress({ trackId: 'driveTrack-instance', position: 1, duration: 0 });
+    await progress({ trackId: 'driveTrack-instance', position: 2, duration: 243.7 });
+    await progress({ trackId: 'driveTrack-instance', position: 3, duration: 244 });
+    expect(track.duration).toBe(243.7);
+    expect(track.update).toHaveBeenCalledTimes(1);
+  } finally {
+    Object.assign(state, { activeTrack: previous });
+    PlaybackTimeTracker.reset();
+  }
+});
+
 it('updates the LocalCast checkpoint when the same song finishes on the phone without another playback', async () => {
   jest.clearAllMocks();
   const record = { id: 'saved-listen' } as PlaybackHistory;

@@ -103,6 +103,7 @@ describe('useSettingsStore', () => {
       setPortugueseLanguageOffer: jest.fn(),
       activeAppTheme: 'none',
       appTabsOrder: ['Inicio', 'Biblioteca'],
+      libraryTabsOrder: ['albums', 'playlists', 'artists', 'folders', 'tracks', 'cloud'],
       initialAppRoute: 'Inicio',
       homeSectionsVersion: 2,
       homeSectionsOrder: ['stats', 'shuffle_button'],
@@ -113,6 +114,7 @@ describe('useSettingsStore', () => {
       setAppIcon: jest.fn(),
       setActiveAppTheme: jest.fn(),
       setAppTabsOrder: jest.fn(),
+      setLibraryTabsOrder: jest.fn(),
       setInitialAppRoute: jest.fn(),
       setHomeSectionsOrder: jest.fn(),
       setHomeSectionsVisibility: jest.fn(),
@@ -185,8 +187,55 @@ describe('useSettingsStore', () => {
       });
       const fn = getRehydrateFn();
       fn(mockState);
-      expect(mockState.setAppTabsOrder).toHaveBeenCalledWith(['Inicio', 'Biblioteca', 'Actividad']);
+      expect(mockState.setAppTabsOrder).toHaveBeenCalledWith(['Inicio', 'Biblioteca', 'Actividad', 'Buscar', 'Etiquetas']);
       expect(mockState.setInitialAppRoute).toHaveBeenCalledWith('Actividad');
+    });
+
+    it('keeps a customized app order and removes obsolete or duplicate entries', () => {
+      const mockState = createMockState({
+        appTabsOrder: ['Buscar', 'Inicio', 'Buscar', 'desconocida', 'Etiquetas', 'Actividad', 'Biblioteca'],
+        initialAppRoute: 'desconocida',
+      });
+      getRehydrateFn()(mockState);
+      expect(mockState.setAppTabsOrder).toHaveBeenCalledWith(['Buscar', 'Inicio', 'Etiquetas', 'Actividad', 'Biblioteca']);
+      expect(mockState.setInitialAppRoute).toHaveBeenCalledWith('Inicio');
+    });
+
+    it('moves Nube into the library and migrates the old startup choice', () => {
+      const mockState = createMockState({
+        appTabsOrder: ['Inicio', 'Nube', 'Biblioteca', 'Buscar', 'Etiquetas', 'Actividad'],
+        initialAppRoute: 'Nube',
+        libraryTabsOrder: ['tracks', 'artists', 'albums', 'tracks', 'obsolete', 'playlists', 'folders'],
+      });
+      getRehydrateFn()(mockState);
+      expect(mockState.setAppTabsOrder).toHaveBeenCalledWith(['Inicio', 'Biblioteca', 'Buscar', 'Etiquetas', 'Actividad']);
+      expect(mockState.setInitialAppRoute).toHaveBeenCalledWith('Biblioteca');
+      expect(mockState.setLibraryTabsOrder).toHaveBeenCalledWith(['tracks', 'artists', 'albums', 'playlists', 'folders', 'cloud']);
+    });
+
+    it('recovers when a saved tab order is unavailable', () => {
+      const mockState = createMockState({ appTabsOrder: null, libraryTabsOrder: null });
+      getRehydrateFn()(mockState);
+      expect(mockState.setAppTabsOrder).toHaveBeenCalledWith(['Inicio', 'Biblioteca', 'Buscar', 'Etiquetas', 'Actividad']);
+      expect(mockState.setLibraryTabsOrder).toHaveBeenCalledWith(['albums', 'playlists', 'artists', 'folders', 'tracks', 'cloud']);
+    });
+
+    it('fills partial orders when saving and accepts a custom position for Nube', () => {
+      const previous = useSettingsStore.getState();
+      try {
+        previous.setAppTabsOrder(['Buscar']);
+        previous.setInitialAppRoute('Biblioteca');
+        previous.setLibraryTabsOrder(['cloud', 'tracks']);
+        expect(useSettingsStore.getState()).toMatchObject({
+          appTabsOrder: ['Buscar', 'Inicio', 'Biblioteca', 'Etiquetas', 'Actividad'],
+          initialAppRoute: 'Biblioteca',
+          libraryTabsOrder: ['cloud', 'tracks', 'albums', 'playlists', 'artists', 'folders'],
+        });
+      } finally {
+        previous.setAppTabsOrder(previous.appTabsOrder);
+        previous.setInitialAppRoute(previous.initialAppRoute);
+        previous.setLibraryTabsOrder(previous.libraryTabsOrder);
+      }
     });
 
     it('migrates homeSections to V2 when homeSectionsVersion !== 2', () => {

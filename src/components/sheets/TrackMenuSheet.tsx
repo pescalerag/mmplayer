@@ -16,6 +16,7 @@ import { useToastStore } from '../../store/useToastStore';
 import { useSheetProps } from '@/hooks/useSheetProps';
 import type { TrackMenuMetadata } from '@/store/useUIStore';
 import { openQueueDestination, openArtistsList, openMetadataEditor, openTagManager, openPlaylistSelector, openCanvasManager, openTrackDetails } from '@/store/useUIStore';
+import { canEditTrackFile } from '@/utils/metadataBatch';
 import { useAppTheme } from '@/hooks/useAppTheme';
 import { BaseMenuSheet, MenuOption, MenuSeparator } from '@/components/sheets/BaseMenuSheet';
 
@@ -330,14 +331,14 @@ export default function TrackMenuSheet() {
       />
 
       {/* OPTION: Edit Metadata */}
-      <MenuOption
+      {canEditTrackFile(selectedTrack) && <MenuOption
         icon="pencil"
         text={t('metadata_editor.title_single') || 'Editar metadatos'}
         onPress={() => {
           closeMenu();
           openMetadataEditor([selectedTrack]);
         }}
-      />
+      />}
 
       {/* OPTION: Add Background Video / Canvas */}
       <MenuOption

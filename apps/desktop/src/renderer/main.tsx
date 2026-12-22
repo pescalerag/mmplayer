@@ -36,6 +36,7 @@ import "./style.css";
 import { DESKTOP_SPLIT_MIN_WIDTH, desktopPanelLayout } from "../shared/desktopScale";
 import brandLogo from "../../../../src/assets/images/splash-icon.png";
 import { MobileScreenHost, hasSharedScreen } from "./MobileScreenHost";
+import { CloudLibraryService } from "./ports/cloudLibrary";
 import { DesktopSheetHost, DesktopAlertModal } from "./DesktopSheetHost";
 import { DesktopModalHost } from "./DesktopModalHost";
 import { ExternalMusicDrop } from "./ExternalMusicDrop";
@@ -47,6 +48,7 @@ import {
 } from "./ports/scannerService";
 import { useUIStore, openPlaylistSelector } from "../../../../src/store/useUIStore";
 import { useSettingsStore } from "../../../../src/store/useSettingsStore";
+import { APP_TABS } from "../../../../packages/core/src/appTabs";
 import { usePlayerStore } from "./ports/playerStore";
 import { EqualizerService } from "../../../../src/services/EqualizerService";
 import { initializeReplayGain } from "../../../../src/services/ReplayGainService";
@@ -87,13 +89,10 @@ type Modal = {
   initial?: string;
 };
 const sections = [
-  "home",
-  "library",
-  "search",
-  "tags",
-  "stats",
+  ...APP_TABS.map(tab => tab.desktopSection),
   "settings",
 ] as const;
+const desktopSectionByTab = new Map(APP_TABS.map(tab => [tab.id, tab.desktopSection] as const));
 
 const sidebarIcons: Record<string, [React.ComponentProps<typeof Ionicons>["name"], React.ComponentProps<typeof Ionicons>["name"]]> = {
   home: ["home-outline", "home"],
@@ -190,6 +189,7 @@ function WindowTitleBar({ zoomFactor, canGoBack, canGoForward, back, forward }: 
 }
 
 function App() {
+  useEffect(CloudLibraryService.watchSources, []);
   const { width: viewportWidth } = useWindowDimensions();
   const { t } = useTranslation("desktop");
   const [preferences, setPreferences] =
@@ -472,23 +472,10 @@ function App() {
     if (viewportWidth >= DESKTOP_SPLIT_MIN_WIDTH) setNarrowPlayerOpen(false);
   }, [viewportWidth]);
   const appTabsOrder = useSettingsStore((state) => state.appTabsOrder);
-  const orderedSections = useMemo(() => {
-    const tabToSection: Record<string, (typeof sections)[number]> = {
-      Inicio: "home",
-      Biblioteca: "library",
-      Buscar: "search",
-      Etiquetas: "tags",
-      Actividad: "stats",
-    };
-    const mapped = (appTabsOrder || [])
-      .map((tab) => tabToSection[tab])
-      .filter((s): s is (typeof sections)[number] => Boolean(s));
-    for (const s of ["home", "library", "search", "tags", "stats"] as const) {
-      if (!mapped.includes(s)) mapped.push(s);
-    }
-    mapped.push("settings");
-    return mapped;
-  }, [appTabsOrder]);
+  const orderedSections = useMemo(() => [
+    ...appTabsOrder.map(tab => desktopSectionByTab.get(tab)!),
+    "settings" as const,
+  ], [appTabsOrder]);
   return (
     <View
       testID="desktop-shell"

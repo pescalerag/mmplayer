@@ -69,7 +69,7 @@ function ActivityRankedItem({
 
 interface ActivityRankedListProps {
   readonly items: readonly any[];
-  readonly type: 'songs' | 'albums' | 'artists';
+  readonly type: 'songs' | 'albums' | 'artists' | 'tags';
   readonly metric: Metric;
   readonly onItemPress: (id: string) => void;
 }
@@ -120,8 +120,8 @@ export function ActivityRankedList({
               rank={rank}
               title={item.name}
               imageUrl={item.imageUrl}
-              isAvatar
-              placeholderIcon="person"
+              isAvatar={type === 'artists'}
+              placeholderIcon={type === 'tags' ? 'pricetag' : 'person'}
               statLabel={statLabel}
               onPress={() => onItemPress(item.id)}
             />

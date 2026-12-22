@@ -10,7 +10,7 @@ import { autoId } from '../utils/androidAuto';
 import { requireNativeModule } from 'expo-modules-core';
 import { database } from '../database';
 jest.mock('../services/playerBootstrap', () => ({ ensurePlaybackReady: jest.fn().mockResolvedValue(undefined) }));
-jest.mock('../services/AndroidAutoCatalog', () => ({ AndroidAutoCatalog: { children: jest.fn(), search: jest.fn() }, autoTracks: jest.fn() }));
+jest.mock('../services/AndroidAutoCatalog', () => ({ AndroidAutoCatalog: { children: jest.fn(), search: jest.fn(), item: jest.fn() }, autoTracks: jest.fn() }));
 jest.mock('../services/MultipleQueuesService', () => ({ MultipleQueuesService: { switchQueue: jest.fn().mockResolvedValue(undefined) } }));
 jest.mock('../services/QueueActionsService', () => ({ QueueActionsService: { waitForPendingActions: jest.fn().mockResolvedValue(undefined), play: jest.fn().mockResolvedValue(undefined) } }));
 jest.mock('../services/playbackSnapshot', () => ({ readPlaybackSnapshot: jest.fn() }));
@@ -97,6 +97,23 @@ it('rejects an empty generic resume without starting arbitrary music', async () 
     (TrackPlayer.getActiveTrack as jest.Mock).mockResolvedValue(null);
     await expect(handleAutoRequest({ id: '9', kind: 'prepare', mediaId: 'continue' })).rejects.toThrow();
     expect(usePlayerStore.getState().loadQueue).not.toHaveBeenCalled();
+});
+
+it('does not start cloud tracks from the native queue in Android Auto', async () => {
+    const remote = { id: 'remote-first', title: 'Song', cloudReference: { sourceId: 'source', trackId: 'remote' } };
+    (TrackPlayer.getActiveTrack as jest.Mock).mockResolvedValue(remote);
+    (readPlaybackSnapshot as jest.Mock).mockResolvedValue({ queue: [remote], index: 0 });
+    await expect(handleAutoRequest({ id: 'remote-resume', kind: 'prepare', mediaId: 'continue' })).rejects.toThrow();
+    await expect(handleAutoRequest({ id: 'remote-prepare', kind: 'prepare', mediaId: remote.id })).rejects.toThrow();
+    await expect(handleAutoRequest({ id: 'remote-select', kind: 'select', mediaId: remote.id })).rejects.toThrow();
+    expect(await handleAutoRequest({ id: 'remote-item', kind: 'item', mediaId: remote.id })).toEqual({ items: [] });
+    expect(TrackPlayer.pause).not.toHaveBeenCalled();
+    expect(QueueActionsService.play).not.toHaveBeenCalled();
+});
+
+it('keeps local native entries visible even if missing from the catalog', async () => {
+    expect(await handleAutoRequest({ id: 'local-item', kind: 'item', mediaId: 'song-first' }))
+        .toEqual({ items: [{ id: 'song-first', title: 'Song', playable: true }] });
 });
 
 it('registers the native bridge once and drops expired transport requests before dispatch', async () => {

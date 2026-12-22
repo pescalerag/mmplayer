@@ -66,10 +66,12 @@ export type PhysicalMetadata = {
   genre: string;
   albumArtist: string;
   discNumber: string;
+  duration?: number;
+  cloudCover?: { id: string; type: 'image/jpeg' | 'image/png' | 'image/webp'; base64: string };
 };
 
-export async function readMetadata(filePath: string): Promise<PhysicalMetadata> {
-  return await NativeAudioScannerModule.readMetadata(filePath);
+export async function readMetadata(filePath: string, includeArtwork?: boolean): Promise<PhysicalMetadata> {
+  return includeArtwork ? NativeAudioScannerModule.readMetadata(filePath, true) : NativeAudioScannerModule.readMetadata(filePath);
 }
 
 export type UpdateMetadataPayload = {

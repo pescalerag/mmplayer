@@ -4,7 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useTranslation } from 'react-i18next';
 import { useAppTheme } from '../../hooks/useAppTheme';
 
-export function ActivityEmptyState() {
+export function ActivityEmptyState({ messageKey = 'activity.no_data' }: Readonly<{ messageKey?: string }>) {
   const { colors, fonts } = useAppTheme();
   const { t } = useTranslation();
 
@@ -17,7 +17,7 @@ export function ActivityEmptyState() {
         style={{ marginBottom: 16, opacity: 0.5 }}
       />
       <Text style={[styles.emptyText, { fontFamily: fonts.bold, color: colors.textSecondary }]}>
-        {t('activity.no_data')}
+        {t(messageKey)}
       </Text>
     </View>
   );

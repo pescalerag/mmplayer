@@ -1,6 +1,7 @@
 {
   "extends": "expo/tsconfig.base",
   "compilerOptions": {
+    "allowImportingTsExtensions": true,
     "useDefineForClassFields": false,
     "strict": true,
     "strictPropertyInitialization": false,

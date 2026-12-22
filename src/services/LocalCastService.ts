@@ -2,6 +2,8 @@ import { AlbumCoverColorService, getStoredCoverColor } from './AlbumCoverColorSe
 import type Album from '../database/models/Album';
 import { LocalCastMetadataService } from './LocalCastMetadataService';
 import * as FileSystem from 'expo-file-system/legacy';
+import { File } from 'expo-file-system';
+import { fetch as fetchStream } from 'expo/fetch';
 import { BridgeServer } from 'react-native-http-bridge-refurbished';
 import TrackPlayer from 'react-native-track-player';
 import { readFileChunk } from '../../modules/native-audio-scanner';
@@ -148,9 +150,49 @@ async function prepareCoverFile(cleanId: string, albumModel: any): Promise<strin
 }
 
 // ─── Audio file cache with Pre-Buffering ──────────────────────────────────────
+async function stageCloudAudio(media: { url: string; headers: Record<string, string> }, path: string) {
+    const limit = 64 * 1024 * 1024;
+    const abort = new AbortController();
+    const timeout = setTimeout(() => abort.abort(), 45_000);
+    try {
+        const response = await fetchStream(media.url, {
+            headers: { ...media.headers, Range: `bytes=0-${limit - 1}` },
+            redirect: 'error',
+            signal: abort.signal,
+        });
+        const range = /^bytes 0-(\d+)\/(\d+)$/i.exec(response.headers.get('content-range') ?? '');
+        const size = Number(range?.[2]);
+        if (response.status !== 206 || !response.body || !(size > 0 && size <= limit) || Number(range?.[1]) !== size - 1) {
+            return false;
+        }
+        const file = new File(path);
+        file.create();
+        const output = file.open();
+        const reader = response.body.getReader();
+        let written = 0;
+        try {
+            for (let chunk = await reader.read(); !chunk.done; chunk = await reader.read()) {
+                written += chunk.value.length;
+                if (written > size) return false;
+                output.writeBytes(chunk.value);
+            }
+        } finally {
+            output.close();
+            reader.releaseLock();
+        }
+        return written === size;
+    } finally {
+        clearTimeout(timeout);
+        abort.abort();
+    }
+}
+
 async function prepareTrackCache(track: any): Promise<CachedAudioInfo | null> {
     if (!track) return null;
-    const fileSource = track.url || track.fileUrl;
+    const remote = track.cloudReference ?? (track.sourceId && track.remoteId
+        ? { sourceId: track.sourceId, trackId: track.remoteId } : null);
+    if (track.sourceId && !remote) return null;
+    const fileSource = track.url || track.fileUrl || remote?.trackId;
     if (!fileSource) return null;
     const trackId = (track.id || 'current').toString();
     const cleanId = trackId.split('-')[0];
@@ -195,7 +237,23 @@ async function prepareTrackCache(track: any): Promise<CachedAudioInfo | null> {
             const targetUri = `${FileSystem.cacheDirectory}cast_track_${cleanId}.${ext}`;
 
             const fileCheck = await FileSystem.getInfoAsync(targetUri).catch(() => ({ exists: false, size: 0 }));
-            if (!fileCheck.exists || (fileCheck as any).size === 0) {
+            if (remote) {
+                const session = serverSessionId;
+                const { resolveCloudMedia } = await import('./CloudLibraryService');
+                const media = await resolveCloudMedia(remote.sourceId, remote.trackId);
+                if (!media) return null;
+                const temporary = `${targetUri}.${session}.pending`;
+                try {
+                    if (!await stageCloudAudio(media, temporary) || session !== serverSessionId || isServerStopping) {
+                        return null;
+                    }
+                    await FileSystem.moveAsync({ from: temporary, to: targetUri });
+                } catch {
+                    return null;
+                } finally {
+                    await FileSystem.deleteAsync(temporary, { idempotent: true }).catch(() => {});
+                }
+            } else if (!fileCheck.exists || (fileCheck as any).size === 0) {
                 try { await FileSystem.deleteAsync(targetUri, { idempotent: true }); } catch { }
                 try {
                     await FileSystem.copyAsync({ from: filePath, to: targetUri });
@@ -256,6 +314,7 @@ async function prepareTrackCache(track: any): Promise<CachedAudioInfo | null> {
                 console.log(`[LocalCastService] Audio cached for trackId=${cleanId} (${(fileSize / (1024 * 1024)).toFixed(2)} MB, ${mimeType}, ${correctExt})`);
                 return result;
             }
+            if (remote) return null;
 
             // Fallback: check if the original source file is directly accessible on device storage
             const sourceCheck = await FileSystem.getInfoAsync(filePath).catch(() => ({ exists: false, size: 0 }));
@@ -303,7 +362,7 @@ async function preloadNextTrack(currentTrackIndex?: number): Promise<void> {
         if (!nextCleanId) return;
 
         // 1. Proactively cache audio in background
-        prepareTrackCache(nextTrack).catch(err => {
+        if (!nextTrack.cloudReference && !nextTrack.sourceId) prepareTrackCache(nextTrack).catch(err => {
             console.warn('[LocalCastService] Background pre-cache next audio error:', err);
         });
 

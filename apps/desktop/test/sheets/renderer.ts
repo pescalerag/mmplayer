@@ -27,6 +27,8 @@ import { usePlayerStore } from '../../src/renderer/ports/playerStore';
 import { useSleepTimerStore } from '../../src/renderer/ports/sleepTimer';
 import { useSettingsStore } from '../../../../src/store/useSettingsStore';
 import { useLibraryStore } from '../../../../src/store/useLibraryStore';
+import i18n from '../../../../src/constants/i18n';
+import { getSafeFileName } from '../../../../src/utils/safeDecode';
 import { useMultiSelectStore } from '../../../../src/store/useMultiSelectStore';
 import { useTagFormStore } from '../../../../src/store/useTagFormStore';
 import { useColorPickerModalStore } from '../../../../src/store/useColorPickerModalStore';
@@ -207,6 +209,27 @@ async function runActions(inventory) {
     rows[0].dispatchEvent(new DragEvent('dragstart',{bubbles:true,dataTransfer:new DataTransfer()}));await wait();rows[1].dispatchEvent(new DragEvent('dragover',{bubbles:true,dataTransfer:new DataTransfer()}));rows[1].dispatchEvent(new DragEvent('dragend',{bubbles:true,dataTransfer:new DataTransfer()}));await wait();
     await click(sheet,sheet==='home-sections'?'Listo':'Confirmar y Reiniciar');await wait(250);assert(JSON.stringify(useSettingsStore.getState()[key])!==JSON.stringify(before),'Orden no guardado');return 'Arrastre DOM y persistencia del orden comprobados';
   });
+  await test('library-tabs-order','Reordenar y guardar en una ventana baja',async()=>{
+    const { preferences } = await window.mmplayer.invoke('state');
+    const id = 'compact-library-tabs';
+    try {
+      console.log('SHEET_SIZE ' + JSON.stringify({ id, width: 900, height: 640 }));
+      await until(() => window.__sheetSizeDone === id, 'No cambia la altura de la ventana');
+      await window.mmplayer.invoke('preferences', { zoomFactor: 1.3 });
+      const root = await open('library-tabs-order');
+      const confirm = buttons(root).find(button => label(button) === 'Confirmar y Reiniciar');
+      assert(confirm, 'No aparece Confirmar y Reiniciar');
+      const bounds = confirm.getBoundingClientRect();
+      assert(bounds.height > 0 && bounds.top >= root.getBoundingClientRect().top && bounds.bottom <= Math.min(root.getBoundingClientRect().bottom, innerHeight), 'Confirmar y Reiniciar queda fuera de la zona visible');
+      assert(confirm.contains(document.elementFromPoint(bounds.left + bounds.width / 2, bounds.top + bounds.height / 2)), 'Confirmar y Reiniciar queda tapado');
+      confirm.click();
+      await until(() => !menu('library-tabs-order'), 'Confirmar y Reiniciar no cierra la sheet');
+    } finally {
+      console.log('SHEET_SIZE ' + JSON.stringify({ id: id + '-restore', restore: true }));
+      await until(() => window.__sheetSizeDone === id + '-restore', 'No restaura la ventana');
+      await window.mmplayer.invoke('preferences', { zoomFactor: preferences.zoomFactor });
+    }
+  });
   for(const sheet of ['notification-settings','home-sections'])await test(sheet,'Interruptores y guardar',async()=>{await open(sheet);const inputs=[...menu(sheet).querySelectorAll('input[type="checkbox"]')];assert(inputs.length,'No hay interruptores');const before=JSON.stringify(useSettingsStore.getState());for(const input of inputs){input.click();await wait(25);}await click(sheet,sheet==='home-sections'?'Listo':'Guardar preferencias');assert(JSON.stringify(useSettingsStore.getState())!==before,'No persiste preferencias');return `${inputs.length} interruptores modificados y guardados`;});
   await action('advanced-tag-search','Sheet audit tag',async()=>{await click('advanced-tag-search','Sheet audit tag');await click('advanced-tag-search','Buscar');assert(window.__sheetSearchResult?.includes.includes(models.tag.id),'No envía etiqueta incluida');});
   await action('advanced-tag-search','Borrar todo',async()=>{await click('advanced-tag-search','Sheet audit tag');await click('advanced-tag-search','Borrar todo');await click('advanced-tag-search','Buscar');assert(window.__sheetSearchResult?.includes.length===0&&window.__sheetSearchResult?.excludes.length===0,'No limpia filtros');});
@@ -215,7 +238,7 @@ async function runActions(inventory) {
   await finalActions(test);
   // Every discovered control is accounted for, including icon-only controls.
   for(const [sheet,labels] of Object.entries({
-    'library-tabs-order':['Confirmar y Reiniciar'], 'app-tabs-order':['Inicio','Biblioteca','Buscar','Etiquetas','Actividad','Confirmar y Reiniciar'],
+    'library-tabs-order':['Nube','Confirmar y Reiniciar'], 'app-tabs-order':['Inicio','Biblioteca','Buscar','Etiquetas','Actividad','Confirmar y Reiniciar'],
     'home-sections':['Listo'],'metadata-editor':['Guardar'],'advanced-tag-search':['Buscar'],'notification-settings':['Guardar preferencias'],
     'sort-modal':['Ordenar por','Todos','Sí','No','Duración','Valoración','Género','Formatos','Limpiar filtros','Aplicar'],
     'clear-queue':['Borrar contexto'],
@@ -394,6 +417,150 @@ window.__runSheetAudit = async () => {
     'notification-settings': {}, 'queue-destination': { tracks: [track] }, 'queue': {}, 'local-cast': {},
   };
   window.__sheetAuditDriver = { models, specs, open, click, state, buttons, label, setInput, results };
+  await test('queue', 'La duración pendiente se actualiza con la cola abierta', async () => {
+    const first = { ...snapshot.tracks[0], duration: 35 };
+    const second = { ...snapshot.tracks[1], duration: 70 };
+    const duration = () => document.querySelector('[data-testid="queue-total-duration"]');
+    const shows = value => duration()?.textContent === i18n.t('queue.total_duration', { duration: value });
+    try {
+      await open('queue');
+      await player.start([first, second, first], 0, false);
+      await until(() => shows('1 min'), 'La duración inicial debe contar solo las dos canciones pendientes').catch(error => {
+        throw Error(`${error.message}. Texto: ${duration()?.textContent}. Segundos: ${player.getQueueTracks().map(item => item.duration)}`);
+      });
+      const panel = document.querySelector('[data-testid="desktop-queue-sheet"]');
+      await player.skipTo(1);
+      await until(() => shows('0:35'), 'Al avanzar solo debe quedar una canción de 35 segundos');
+      await player.skipTo(2);
+      await until(() => !duration(), 'La última canción debe dejar la cola sin duración pendiente');
+      assert(panel?.isConnected, 'La duración debe actualizarse sin reabrir la cola');
+    } finally {
+      await reset();
+      await player.start(snapshot.tracks, 0, false);
+    }
+  });
+  await test('v31-controls', 'La cola muestra iconos y contadores en sus pestañas', async () => {
+    await open('queue');
+    const upcoming = document.querySelector('[data-testid="queue-tab-upcoming"]');
+    const recent = document.querySelector('[data-testid="queue-tab-recent"]');
+    for (const tab of [upcoming, recent]) {
+      assert(tab && /^\d*$/.test(clean(tab.textContent)), 'La pestaña muestra una etiqueta además del contador');
+      assert(tab.getAttribute('aria-label'), 'La pestaña pierde su nombre accesible');
+    }
+    assert(upcoming.getBoundingClientRect().right <= recent.getBoundingClientRect().left + 1, 'Las pestañas se superponen');
+    recent.click();
+    await until(() => recent.getAttribute('aria-selected') === 'true', 'No se puede abrir Anterior');
+  });
+  await test('v31-controls', 'Los iconos de PlayerScreen cambian con el tema', async () => {
+    const { userTier, activeAppTheme } = useSettingsStore.getState();
+    const { preferences } = await window.mmplayer.invoke('state');
+    try {
+      await window.mmplayer.invoke('preferences', { playerVisible: true });
+      const icon = () => Array.from(document.querySelectorAll('.player-panel [aria-label]'))
+        .find(el => el.getAttribute('aria-label') === i18n.t('visualizer.menu_title'))?.firstElementChild;
+      for (const [theme, color] of [['legendary', 'rgb(243, 237, 223)'], ['retro', 'rgb(244, 242, 233)']]) {
+        useSettingsStore.setState({ userTier: 'VIP', activeAppTheme: theme });
+        await until(() => icon() && getComputedStyle(icon()).color === color, 'El icono no refleja el tema ' + theme);
+      }
+    } finally {
+      useSettingsStore.setState({ userTier, activeAppTheme });
+      await window.mmplayer.invoke('preferences', { playerVisible: preferences.playerVisible });
+    }
+  });
+  await test('v31-controls', 'Las barras y las etiquetas del gráfico abren el detalle por mes', async () => {
+    const play = await database.write(() => database.get('playback_history').create(row => {
+      row.itemId = track.id;
+      row.itemType = 'track';
+      row.playContext = 'chart-touch-test';
+      row.durationPlayed = 180;
+      row.playedAt = new Date();
+    }));
+    try {
+      await reset();
+      navigationRef.navigate('WeeklyActivity');
+      const root = () => document.querySelector('[data-testid="mobile-screen-WeeklyActivity"]');
+      const control = key => root() && buttons(root()).find(el => label(el) === i18n.t(key));
+      await until(() => control('activity.periods.year'), 'No aparecen los periodos de Actividad');
+      root().style.width = '320px';
+      control('activity.periods.year').click();
+      await until(() => control('activity.options.charts'), 'No aparece Gráficos');
+      control('activity.options.charts').click();
+      const bars = () => Array.from(root().querySelectorAll('[data-testid="activity-chart-bar"]'));
+      await until(() => bars().length > 1 && root().querySelector('[data-testid="activity-chart-tick"]'), 'No aparecen las barras por mes');
+      const [first, second] = bars();
+      assert(Math.abs(first.getBoundingClientRect().right - second.getBoundingClientRect().left) < 1, 'Quedan huecos sin respuesta entre barras');
+      root().querySelector('[data-testid="activity-chart-tick"]').click();
+      await until(() => control('activity.charts.close_detail') && first.getAttribute('aria-selected') === 'true', 'La etiqueta del eje no abre el detalle');
+      second.click();
+      await until(() => second.getAttribute('aria-selected') === 'true', 'No se puede tocar una barra diferente');
+    } finally {
+      await reset();
+      await database.write(() => play.destroyPermanently());
+    }
+  }, 25000);
+  await test('library-navigation', 'Recientes abre la carpeta tras reproducir o mezclar', async () => {
+    const { recentMedia } = usePlayerStore.getState();
+    const folderPath = specs['folder-menu'].folderPath;
+    const folderName = getSafeFileName(folderPath);
+    const folder = () => document.querySelector('[data-testid="mobile-screen-FolderDetail"]');
+    try {
+      for (const action of ['actions.play', 'actions.shuffle']) {
+        usePlayerStore.setState({ recentMedia: [] });
+        await reset();
+        navigationRef.navigate('FolderDetail', { folderPath, folderName });
+        const button = () => folder() && buttons(folder()).find(el => [i18n.t(action), action === 'actions.play' && i18n.t('actions.pause')].includes(label(el)));
+        await until(button, 'No aparece el botón de reproducción de la carpeta');
+        button().click();
+        await until(() => usePlayerStore.getState().recentMedia.some(item => item.type === 'folder' && item.id === folderPath), 'No guarda la ruta completa en Recientes');
+        await reset();
+        const recent = () => [...document.querySelectorAll('[data-testid="home-recent-media-card"]')]
+          .find(card => card.textContent.includes(folderName));
+        await until(recent, 'No aparece la carpeta reciente');
+        recent().click();
+        await until(() => folder()?.textContent.includes(folderName), 'Recientes no abre el detalle de la carpeta');
+      }
+    } finally {
+      usePlayerStore.setState({ recentMedia });
+      await usePlayerStore.getState().saveRecentsState();
+    }
+  });
+  await test('library-navigation', 'Ver todos y los contadores abren su pestaña de Biblioteca', async () => {
+    const { libraryTabsOrder, homeSectionsVisibility } = useSettingsStore.getState();
+    const { albumSort } = useLibraryStore.getState();
+    const { rating } = track;
+    const screen = name => document.querySelector(`[data-testid="mobile-screen-${name}"]`);
+    const selected = tab => document.querySelector(`[data-testid="library-tab-${tab}"][aria-selected="true"]`);
+    try {
+      useSettingsStore.setState({ libraryTabsOrder: ['folders', 'tracks', 'artists', 'playlists', 'albums', 'cloud'], homeSectionsVisibility: { ...homeSectionsVisibility, top_rated_albums: true } });
+      await database.write(() => track.update(row => { row.rating = 5; }));
+      await reset();
+      const viewAll = () => screen('Home') && buttons(screen('Home')).find(el => label(el) === i18n.t('album_ranking.view_all') && el.parentElement.textContent.includes(i18n.t('home.top_rated_albums')));
+      await until(viewAll, 'No aparece Ver todos de Álbumes mejor valorados');
+      viewAll().click();
+      await until(() => screen('Library'), 'Ver todos no abre Biblioteca');
+      await until(() => selected('albums'), 'Ver todos no selecciona Álbumes');
+      assert(useLibraryStore.getState().albumSort === 'rating_desc', 'Ver todos pierde el orden por valoración');
+
+      document.querySelector('[data-testid="library-tab-folders"]').click();
+      await until(() => selected('folders'), 'El acceso directo impide cambiar de pestaña manualmente');
+      for (const page of ['UserProfile', 'Settings']) {
+        const tabs = [['tracks', 'songs'], ['albums', 'albums'], ['artists', 'artists']];
+        if (page === 'UserProfile') tabs.push(['playlists', 'playlists']);
+        for (const [tab, key] of tabs) {
+          navigationRef.navigate(page);
+          await until(() => screen(page), 'No abre ' + page);
+          const counter = () => buttons(screen(page)).find(el => el.children.length === 2 && clean(el.lastElementChild.textContent) === i18n.t('library.' + key));
+          await until(counter, 'No aparece el contador ' + key + ' en ' + page);
+          counter().click();
+          await until(() => selected(tab), 'No selecciona ' + tab + ' desde ' + page);
+        }
+      }
+    } finally {
+      useSettingsStore.setState({ libraryTabsOrder, homeSectionsVisibility });
+      useLibraryStore.getState().setAlbumSort(albumSort);
+      await database.write(() => track.update(row => { row.rating = rating; }));
+    }
+  }, 30000);
   await test('catalog','ALL: registro completo de sheets',async()=>{
     assert(window.__sheetExpectedTypes?.length,'No hay catalogo de tipos');
     const missing=window.__sheetExpectedTypes.filter(type=>!Object.hasOwn(specs,type));assert(!missing.length,'Faltan fixtures: '+missing.join(', '));
@@ -404,7 +571,10 @@ window.__runSheetAudit = async () => {
     await test(type, 'Abrir y mostrar contenido', async () => {
       const root = await open(type);
       if (type === 'queue') { assert(document.querySelector('[data-testid="desktop-queue-sheet"]'), 'Cola de escritorio no visible'); return 'Se abre DesktopQueuePanel'; }
-      if (type === 'local-cast') { assert(root && clean(root.innerText), 'LocalCast no se renderiza en DesktopSheetHost'); return; }
+      if (type === 'local-cast') {
+        assert(!root && ui.useUIStore.getState().activeSheet !== 'local-cast', 'Escritorio abrió la sheet nativa de LocalCast');
+        return 'Escritorio descarta la sheet de LocalCast, disponible en Android';
+      }
       assert(root && clean(root.innerText), 'Sheet vacía o no registrada');
       inventory.push({ type, text: clean(root.innerText), controls: buttons(root).map((el,i) => ({ i, label:label(el), tag:el.tagName, role:el.getAttribute('role'), disabled:!!el.disabled || el.getAttribute('aria-disabled') === 'true', type:el.type })) });
       return `${buttons(root).length} controles encontrados`;
@@ -419,6 +589,56 @@ window.__runSheetAudit = async () => {
   await runLyricsLayout({test,reset,wait,until,assert,models});
   await runMissingAndDetails({test,reset,wait,until,assert,models,buttons,label,specs});
   await runSidebarNavigation({test,reset,wait,until,assert});
+  await test('sidebar-navigation', 'Nube usa el tema activo en una vista estrecha', async () => {
+    const { userTier, activeAppTheme } = useSettingsStore.getState();
+    const cloud = () => document.querySelector('[data-testid="cloud-screen"]');
+    await reset();
+    try {
+      document.querySelector('.sidebar nav [data-sidebar-icon^="library"]').closest('button').click();
+      const cloudTab = () => document.querySelector('[data-testid="library-tab-cloud"]');
+      await until(cloudTab, 'Falta la píldora Nube');
+      cloudTab().click();
+      await until(cloud, 'Falta la vista Nube');
+      const root = cloud();
+      const driveGuide = root.querySelector('[data-testid="cloud-guide-drive"]');
+      const serverGuide = root.querySelector('[data-testid="cloud-guide-server"]');
+      assert(root.textContent.includes(i18n.t('cloud.setup_guide')) &&
+        driveGuide?.textContent.includes(i18n.t('cloud.guide.key')) &&
+        serverGuide?.textContent.includes(i18n.t('cloud.guide.server')), 'Falta la guía de conexión dentro de Nube');
+      root.style.width = '320px';
+      const screenshots = [...root.querySelectorAll('[data-testid^="cloud-guide-shot-"]')];
+      assert(screenshots.length === 4, 'Faltan capturas en la guía');
+      await until(() => screenshots.every(shot => {
+        const image = shot instanceof HTMLImageElement ? shot : shot.querySelector('img');
+        return image?.complete && image.naturalWidth > 0 && shot.getBoundingClientRect().width <= root.clientWidth;
+      }), 'Las capturas WebP no cargan o se salen del panel estrecho');
+      const control = key => [...root.querySelectorAll('[aria-label]')].find(el => el.getAttribute('aria-label') === i18n.t(key));
+      const fields = () => [control('cloud.server_url'), control('cloud.token')];
+      for (const [theme, accent, inset] of [
+        ['legendary', 'rgb(201, 170, 100)', 'rgb(16, 31, 24)'],
+        ['retro', 'rgb(255, 154, 75)', 'rgb(11, 12, 14)'],
+      ]) {
+        useSettingsStore.setState({ userTier: 'VIP', activeAppTheme: theme });
+        await until(() => getComputedStyle(control('cloud.connect')).backgroundColor === accent
+          && getComputedStyle(fields()[0]).backgroundColor === inset, 'Los controles de Nube no reflejan el tema ' + theme);
+        const server = control('cloud.server_setup');
+        assert(server.getAttribute('aria-selected') === 'true' && getComputedStyle(server).borderTopColor === accent, 'Falta el acento del proveedor activo');
+      }
+      assert(fields()[1].type === 'password', 'La credencial dejó de estar oculta');
+      const drive = control('cloud.drive_setup');
+      drive.click();
+      await until(() => drive.getAttribute('aria-selected') === 'true' && control('cloud.drive_url'), 'No cambia al formulario de Drive');
+      for (const control of root.querySelectorAll('input,[role="button"]')) {
+        const { left, right, height } = control.getBoundingClientRect();
+        assert(height >= 48 && left >= root.getBoundingClientRect().left && right <= root.getBoundingClientRect().right + 1,
+          'Control de Nube fuera de los 320 px o con área táctil insuficiente');
+      }
+    } finally {
+      cloud()?.style.removeProperty('width');
+      useSettingsStore.setState({ userTier, activeAppTheme });
+      await reset();
+    }
+  });
   await runDiscordPresence({test,reset,wait,until,assert});
   await runContextMenus({test,reset,wait,until,assert,models,menu,buttons,label});
   await runDesktopSettings({test,reset,wait,until,assert,menu,buttons,label});
@@ -636,22 +856,54 @@ window.__runSheetAudit = async () => {
   await test('sharing','Song lyrics and activity cards export complete PNG files',async()=>{
     await reset();await player.pause();
     const cover=FileSystem.documentDirectory+'media_assets/album_covers/share-cover.png';const canvas=document.createElement('canvas');canvas.width=256;canvas.height=256;const context=canvas.getContext('2d');context.fillStyle='#ff4080';context.fillRect(0,0,256,256);context.fillStyle='#20c0ff';context.fillRect(64,64,128,128);await FileSystem.writeAsStringAsync(cover,canvas.toDataURL().split(',')[1],{encoding:'base64'});
+    const topArtists = Array.from({ length: 5 }, (_, index) => ({
+      id: 'artist-' + index, name: 'Artista Ñ ' + (index + 1), imageUrl: cover, duration: 30000 - index * 1000, plays: 50 - index,
+    }));
+    const topSongs = Array.from({ length: 5 }, (_, index) => ({
+      id: 'song-' + index, title: 'Canción de prueba ' + (index + 1), artistName: 'Un nombre de artista bastante largo', coverUrl: cover, duration: 20000 - index * 1000, plays: 30 - index,
+    }));
     const cards=[
       ['ShareSong',{title:'Canción de prueba 🎵',artist:'Artista Ñ',album:'Álbum',coverUrl:cover,fileUrl:models.track.fileUrl,duration:185},/Compartir imagen/],
       ['ShareLyrics',{title:'Canción con letras',artist:'Artista Ñ',album:'Álbum',coverUrl:cover,lyricsLines:[{time:1,text:'Primera línea con acentos'},{time:2,text:'Segunda línea de prueba'}],initialIndex:0},/Compartir imagen/],
-      ['ShareStats',{formattedPeriodText:'Octubre de 2026',metric:'duration',totalHours:12.5,totalPlays:123,topArtists:[{id:'a',name:'Artista Ñ',imageUrl:cover,duration:30000,plays:50}],topSongs:[{id:'t',title:'Canción de prueba',artistName:'Artista Ñ',coverUrl:cover,duration:20000,plays:30}]},/^Compartir$/],
+      ['ShareStats',{formattedPeriodText:'Octubre de 2026',metric:'duration',totalHours:93.2,totalPlays:123,topArtists,topSongs},/^Compartir$/],
     ];
-    for(const [cardIndex,[screen,params,shareLabel]] of cards.entries()){
-      await window.mmplayer.invoke('preferences',{zoomFactor:[.7,1,1.3][cardIndex]});
-      navigationRef.navigate(screen,params);await until(()=>document.querySelector('[data-testid="mobile-screen-'+screen+'"]'),'No abre '+screen);await wait(300);
-      if(screen==='ShareLyrics'){const next=buttons(document.querySelector('.center')).find(el=>/Continuar|Vista previa|Ver tarjeta/.test(label(el)));assert(next,'No permite previsualizar letras');next.click();await wait();}
-      const card=document.querySelector('[data-testid="desktop-share-card"]');assert(card,'No hay tarjeta '+screen);
-      window.__sheetLastSavedFile=null;const button=buttons(document.querySelector('.center')).find(el=>shareLabel.test(label(el)));assert(button,'No hay botón de compartir '+screen);button.click();
-      await bounded((async()=>{for(let i=0;i<150;i++){if(window.__sheetLastSavedFile)return;await wait(100);}throw Error('No guarda PNG '+screen);})(),'Captura '+screen,16000);await wait(250);
-      const path=window.__sheetLastSavedFile;assert((await FileSystem.getInfoAsync(path)).exists,'Archivo PNG ausente');const id=screen;console.log('SHEET_IMAGE '+JSON.stringify({id,path}));await until(()=>window.__sheetImage?.id===id,'No lee PNG');
-      const image=window.__sheetImage;assert(image.width===1440&&image.height===2560,'Resolución incorrecta '+screen+': '+image.width+'x'+image.height);assert(image.colors>100&&image.bright>50&&image.bytes>10000&&image.white<5000&&image.bottomBright>10,'Imagen vacía o sin texto '+screen+': '+JSON.stringify(image));
+    const { userTier, statsCardTheme } = useSettingsStore.getState();
+    let compactStats = false;
+    try {
+      for(const [cardIndex,[screen,params,shareLabel]] of cards.entries()){
+        if (screen === 'ShareStats') {
+          compactStats = true;
+          console.log('SHEET_SIZE ' + JSON.stringify({ id: 'compact-share-stats', width: 900, height: 640 }));
+          await until(() => window.__sheetSizeDone === 'compact-share-stats', 'No cambia la altura de la vista previa');
+          useSettingsStore.setState({ userTier: 'VIP', statsCardTheme: 'crimson' });
+        }
+        await window.mmplayer.invoke('preferences',{zoomFactor:[.7,1,1.3][cardIndex]});
+        navigationRef.navigate(screen,params);await until(()=>document.querySelector('[data-testid="mobile-screen-'+screen+'"]'),'No abre '+screen);await wait(300);
+        if(screen==='ShareLyrics'){const next=buttons(document.querySelector('.center')).find(el=>/Continuar|Vista previa|Ver tarjeta/.test(label(el)));assert(next,'No permite previsualizar letras');next.click();await wait();}
+        const card=document.querySelector('[data-testid="desktop-share-card"]');assert(card,'No hay tarjeta '+screen);
+        if (screen === 'ShareStats') {
+          const bounds = card.getBoundingClientRect();
+          assert(bounds.height < 500 && Math.abs(bounds.width / bounds.height - 9 / 16) < 0.01, 'La vista previa no se adapta en proporción');
+          const ranking = card.querySelector('[data-testid="stats-card-rankings"]');
+          const total = card.querySelector('[data-testid="stats-card-total"]');
+          const footer = card.querySelector('[data-testid="stats-card-footer"]');
+          const lastSong = [...ranking.querySelectorAll('[dir="auto"]')].find(row => row.textContent.startsWith(topSongs[4].title));
+          assert(lastSong && lastSong.getBoundingClientRect().bottom <= total.getBoundingClientRect().top, 'El total tapa la última canción');
+          assert(total.getBoundingClientRect().bottom <= footer.getBoundingClientRect().top && footer.getBoundingClientRect().bottom <= bounds.bottom, 'La firma queda superpuesta o fuera de la tarjeta');
+        }
+        window.__sheetLastSavedFile=null;const button=buttons(document.querySelector('.center')).find(el=>shareLabel.test(label(el)));assert(button,'No hay botón de compartir '+screen);button.click();
+        await bounded((async()=>{for(let i=0;i<150;i++){if(window.__sheetLastSavedFile)return;await wait(100);}throw Error('No guarda PNG '+screen);})(),'Captura '+screen,16000);await wait(250);
+        const path=window.__sheetLastSavedFile;assert((await FileSystem.getInfoAsync(path)).exists,'Archivo PNG ausente');const id=screen;console.log('SHEET_IMAGE '+JSON.stringify({id,path}));await until(()=>window.__sheetImage?.id===id,'No lee PNG');
+        const image=window.__sheetImage;assert(image.width===1440&&image.height===2560,'Resolución incorrecta '+screen+': '+image.width+'x'+image.height);assert(image.colors>100&&image.bright>50&&image.bytes>10000&&image.white<5000&&image.bottomBright>10,'Imagen vacía o sin texto '+screen+': '+JSON.stringify(image));
+      }
+    } finally {
+      useSettingsStore.setState({ userTier, statsCardTheme });
+      if (compactStats) {
+        console.log('SHEET_SIZE ' + JSON.stringify({ id: 'restore-share-stats', restore: true }));
+        await until(() => window.__sheetSizeDone === 'restore-share-stats', 'No restaura la ventana');
+      }
+      await window.mmplayer.invoke('preferences',{zoomFactor:1});
     }
-    await window.mmplayer.invoke('preferences',{zoomFactor:1});
     navigationRef.navigate('ShareSong',{title:'Sin portada',artist:'Prueba',coverUrl:null});await wait(300);
     const fallback=await captureRef(document.querySelector('[data-testid="desktop-share-card"]'),{format:'jpg',width:360,height:640,result:'data-uri'});assert(fallback.startsWith('data:image/jpeg;base64,'),'No soporta captura sin portada e icono/JPEG');
     window.__sheetLastSavedFile=null;window.__sheetSaveCancelled=false;window.__sheetCancelNextSave=true;

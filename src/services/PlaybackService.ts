@@ -422,7 +422,8 @@ export const PlaybackService = async function () {
     async (event) => {
       const { position, duration } = event;
       const progressTrackId = (event as typeof event & { trackId?: string }).trackId;
-      if (progressTrackId && progressTrackId !== PlaybackTimeTracker.getCurrentTrackId()) return;
+      const playingInstance = PlaybackTimeTracker.getCurrentTrackId();
+      if (progressTrackId && progressTrackId !== playingInstance) return;
       if (useMultipleQueuesStore.getState().isSwitching) return;
       const queueAtEvent = useMultipleQueuesStore.getState().activeId;
 
@@ -435,6 +436,14 @@ export const PlaybackService = async function () {
 
       lastKnownPosition = position;
       lastKnownDuration = duration;
+
+      const track = usePlayerStore.getState().activeTrack;
+      if (track?.sourceId && !track.duration && Number.isFinite(duration) && duration > 0 &&
+          playingInstance === PlaybackTimeTracker.getCurrentTrackId() && playingInstance?.split('-')[0] === track.id) {
+        await database.write(async () => {
+          if (!track.duration) await track.update(record => { record.duration = duration; });
+        }).catch(() => {});
+      }
 
       // Persistir posición y acumulado periódicamente (cada 1s)
       try {

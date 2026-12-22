@@ -1,4 +1,5 @@
 import { captureCard } from "./cardCapture";
+import { desktopCloudLibrary } from "./cloudLibrary";
 import {
   app,
   BrowserWindow,
@@ -100,6 +101,7 @@ function configureTray() {
 async function start() {
   const directory = app.getPath("userData");
   await mkdir(directory, { recursive: true });
+  const cloud = desktopCloudLibrary(directory);
   // Register before creating the window/media session, including unpackaged launches.
   // Test profiles must never replace the user's real Start menu shortcut.
   const windowsIcon = process.env.MMPLAYER_DESKTOP_DATA ? undefined : await registerWindowsIdentity({
@@ -127,11 +129,12 @@ async function start() {
         "[00:00.00]Shared mobile PlayerScreen\n[00:10.00]Desktop playback test",
     });
   }
-  protocol.handle("mmplayer-media", (request) =>
-    mediaResponse(request, (id, kind) =>
-      library.request("media", { id, kind }),
-    ),
-  );
+  protocol.handle("mmplayer-media", request => mediaResponse(request,
+    (id, kind) => library.request("media", { id, kind }), async id => {
+      const reference = await library.request<{ sourceId: string; remoteId: string } | null>("remoteTrack", id);
+      if (reference) return cloud.audio(request, reference.sourceId, reference.remoteId);
+      return new Response(null, { status: 404 });
+    }));
   const webRoot = resolve(__dirname, "renderer");
   protocol.handle("mmplayer", async (request) => {
     const url = new URL(request.url);
@@ -157,18 +160,34 @@ async function start() {
         headers: {
           "Content-Type": mime[extname(path)] || "application/octet-stream",
           "Content-Security-Policy":
-            "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: mmplayer-media: https://api.deezer.com https://*.dzcdn.net; media-src 'self' blob: mmplayer-media:; font-src 'self'; connect-src 'self' data: blob: mmplayer-media: https://lrclib.net https://api.deezer.com https://*.dzcdn.net; object-src 'none'; base-uri 'none'",
+            "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: mmplayer-media: https://api.deezer.com https://*.dzcdn.net; media-src 'self' blob: mmplayer-media:; font-src 'self'; connect-src 'self' data: blob: mmplayer-media: https://lrclib.net https://api.deezer.com https://*.dzcdn.net https://www.canvasdownloader.com https://open.spotify.com https://canvaz.scdn.co https://musicbrainz.org https://www.wikidata.org; object-src 'none'; base-uri 'none'",
         },
       });
     } catch {
       return new Response(null, { status: 404 });
     }
   });
+  const musicBrainzRecording = "https://musicbrainz.org/ws/2/recording*";
+  const musicBrainzRelease = "https://musicbrainz.org/ws/2/release*";
+  session.defaultSession.webRequest.onBeforeSendHeaders({ urls: [musicBrainzRecording, musicBrainzRelease] }, (details, callback) => {
+    details.requestHeaders["User-Agent"] = "MMPlayer/3.1 (https://github.com/pescalerag/mmplayer)";
+    callback({ requestHeaders: details.requestHeaders });
+  });
   session.defaultSession.webRequest.onHeadersReceived(
     {
       urls: [
         "https://api.deezer.com/*",
         "https://*.dzcdn.net/*",
+        "https://www.canvasdownloader.com/api/search*",
+        "https://www.canvasdownloader.com/artists/*",
+        "https://www.canvasdownloader.com/canvas?*",
+        "https://open.spotify.com/oembed*",
+        "https://open.spotify.com/embed/album/*",
+        "https://open.spotify.com/embed/track/*",
+        "https://open.spotify.com/artist/*",
+        "https://canvaz.scdn.co/*",
+        musicBrainzRecording,
+        musicBrainzRelease,
       ],
     },
     (details, callback) => {
@@ -193,6 +212,7 @@ async function start() {
         throw Error("Untrusted desktop request");
       if (!desktopCommands.includes(command as never))
         throw Error("Unknown command");
+      if (command === "cloud") return cloud.command(input as Parameters<typeof cloud.command>[0]);
       if (command === "state") return settings.state;
       if (command === 'discordPresence') {
         const request = input as any;

@@ -1,3 +1,5 @@
+import type { RatingSummary } from './trackRatings';
+
 export interface AlbumFilters {
   minTracks: number | null;
   maxTracks: number | null;
@@ -7,18 +9,21 @@ export interface AlbumFilters {
   maxDuration: number | null;
   minRating: number | null;
   withoutCover: boolean;
+  hideFullyRated: boolean;
 }
 
-export const EMPTY_ALBUM_FILTERS: AlbumFilters = { minTracks: null, maxTracks: null, minYear: null, maxYear: null, minDuration: null, maxDuration: null, minRating: null, withoutCover: false };
+export const EMPTY_ALBUM_FILTERS: AlbumFilters = { minTracks: null, maxTracks: null, minYear: null, maxYear: null, minDuration: null, maxDuration: null, minRating: null, withoutCover: false, hideFullyRated: false };
 
-export type NumericAlbumFilter = Exclude<keyof AlbumFilters, 'withoutCover'>;
-export type AlbumFilterDraft = Record<NumericAlbumFilter, string> & { withoutCover: boolean };
+type AlbumToggleFilter = 'withoutCover' | 'hideFullyRated';
+export type NumericAlbumFilter = Exclude<keyof AlbumFilters, AlbumToggleFilter>;
+export type AlbumFilterDraft = Record<NumericAlbumFilter, string> & Pick<AlbumFilters, AlbumToggleFilter>;
 export function createAlbumFilterDraft(filters: AlbumFilters): AlbumFilterDraft {
   return {
     minTracks: filters.minTracks?.toString() ?? '', maxTracks: filters.maxTracks?.toString() ?? '',
     minYear: filters.minYear?.toString() ?? '', maxYear: filters.maxYear?.toString() ?? '',
     minDuration: filters.minDuration?.toString() ?? '', maxDuration: filters.maxDuration?.toString() ?? '',
     minRating: filters.minRating?.toString() ?? '', withoutCover: filters.withoutCover ?? false,
+    hideFullyRated: filters.hideFullyRated ?? false,
   };
 }
 export function parseFilterNumber(key: string, value: string): number | null {
@@ -37,8 +42,9 @@ export function validFilterRange(min: number | null, max: number | null): boolea
 }
 
 export function parseAlbumFilterDraft(draft: AlbumFilterDraft): AlbumFilters | null {
-  const result = { ...EMPTY_ALBUM_FILTERS, withoutCover: draft.withoutCover };
-  for (const key of Object.keys(result).filter(key => key !== 'withoutCover') as NumericAlbumFilter[]) {
+  const result = { ...EMPTY_ALBUM_FILTERS, withoutCover: draft.withoutCover, hideFullyRated: draft.hideFullyRated };
+  const numericKeys = Object.keys(result).filter(key => key !== 'withoutCover' && key !== 'hideFullyRated') as NumericAlbumFilter[];
+  for (const key of numericKeys) {
     const value = draft[key].trim();
     if (!value) continue;
     const number = parseFilterNumber(key, value);
@@ -95,12 +101,18 @@ function matchesAlbumRating(stats: AlbumTrackStats | undefined, minimum: number 
   return !(stats.ratingSum / stats.ratedCount < minimum);
 }
 
-export function matchesAlbumFilters(album: { id: string; year: number | null; coverUrl?: string | null }, counts: ReadonlyMap<string, AlbumTrackStats>, filters: AlbumFilters): boolean {
+export function matchesAlbumFilters(
+  album: { id: string; year: number | null; coverUrl?: string | null },
+  counts: ReadonlyMap<string, AlbumTrackStats>,
+  filters: AlbumFilters,
+  rating?: RatingSummary,
+): boolean {
   const stats = counts.get(album.id);
   return matchesBounds(stats?.count ?? 0, filters.minTracks, filters.maxTracks)
     && matchesYear(albumYear(album.year), filters)
     && matchesBounds(stats?.duration ?? 0, filters.minDuration, filters.maxDuration, 60)
     && matchesAlbumRating(stats, filters.minRating)
+    && !(filters.hideFullyRated && rating && rating.totalCount > 0 && rating.ratedCount === rating.totalCount)
     && !(filters.withoutCover && hasAlbumCover(album.coverUrl));
 }
 

@@ -105,7 +105,7 @@ export function parseSectionDraft(section: FilterSection, draft: SectionFilterDr
 }
 
 export interface FilterTrack {
-  id: string; fileUrl: string; duration: number; rating: number | null; genre: string | null;
+  id: string; fileUrl: string; remoteFormat?: string | null; duration: number; rating: number | null; genre: string | null;
   isFavorite: boolean; lyricsLRC: string | null; lastModified: number;
   album: { id: string }; artist: { id: string };
 }
@@ -161,7 +161,8 @@ function bounded(value: number, min: number | null, max: number | null): boolean
 }
 function choice(value: boolean, filter: FilterChoice): boolean { return filter === 'any' || value === (filter === 'yes'); }
 const normalize = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
-export function fileFormat(uri: string): string {
+export function fileFormat(uri: string, remoteFormat?: string | null): string {
+  if (remoteFormat) return remoteFormat;
   let path = uri.split('?')[0];
   try { path = decodeURIComponent(path); } catch {}
   return /\.([a-z0-9]+)$/i.exec(path)?.[1].toLowerCase() ?? '';
@@ -174,7 +175,7 @@ export function matchesTrackFilters(track: FilterTrack, filters: SectionFilters,
     if (track.rating === null || track.rating <= 0 || !bounded(track.rating, filters.minRating, filters.maxRating)) return false;
   }
   if (filters.genre && normalize(track.genre ?? '') !== normalize(filters.genre)) return false;
-  if (filters.formats && !formats(filters.formats).includes(fileFormat(track.fileUrl))) return false;
+  if (filters.formats && !formats(filters.formats).includes(fileFormat(track.fileUrl, track.remoteFormat))) return false;
   return !filters.neverPlayed || !index.played.has(track.id);
 }
 export function matchesPlaylistFilters(playlist: { id: string; coverCustomUrl?: string | null; createdAt?: number }, filters: SectionFilters, index: LibraryFilterIndex, tracks?: readonly FilterTrack[]): boolean {
@@ -195,7 +196,7 @@ export function matchesArtistFilters(artist: { id: string; imageUrl: string | nu
 }
 export function matchesFolderFilters(tracks: readonly FilterTrack[], filters: SectionFilters, index: LibraryFilterIndex): boolean {
   if (!bounded(tracks.length, filters.minTracks, filters.maxTracks)) return false;
-  if (filters.formats && !tracks.some(track => formats(filters.formats).includes(fileFormat(track.fileUrl)))) return false;
+  if (filters.formats && !tracks.some(track => formats(filters.formats).includes(fileFormat(track.fileUrl, track.remoteFormat)))) return false;
   if (filters.minSize !== null || filters.maxSize !== null) {
     let size = 0;
     for (const track of tracks) {

@@ -5,16 +5,15 @@ import { Platform } from 'react-native';
 import { database } from '../database';
 import Track from '../database/models/Track';
 import { usePlayerStore } from '../store/usePlayerStore';
-
 import { parseLRC } from '../../packages/core/src/lyrics';
+import { foregroundLyricsRequests, persistLyricsLookup, requestLyrics } from './lyricsRequests';
+
 export { parseLRC };
 
-import { foregroundLyricsRequests as activeFetchingTrackIds } from './lyricsRequests';
-
 export const LyricsService = {
-    isFetchingTrack: (id: string): boolean => activeFetchingTrackIds.has(id),
+    isFetchingTrack: (id: string): boolean => foregroundLyricsRequests.has(id),
     isFetching: (): boolean => {
-        return activeFetchingTrackIds.size > 0;
+        return foregroundLyricsRequests.size > 0;
     },
 
     fetchLyrics: async (track: Track, force = false): Promise<string | null> => {
@@ -28,93 +27,21 @@ export const LyricsService = {
             return null;
         }
 
-        if (activeFetchingTrackIds.has(track.id)) {
-            console.log(`[LyricsService] Fetch ignored: search already in progress for track: ${track.title}`);
-            return null;
-        }
+        const existing = foregroundLyricsRequests.get(track.id);
+        if (existing) return existing;
 
-        activeFetchingTrackIds.add(track.id);
+        const request = requestLyrics(track)
+            .then(async lyrics => {
+                await persistLyricsLookup(track, lyrics, !force);
+                return lyrics;
+            })
+            .finally(() => {
+                foregroundLyricsRequests.delete(track.id);
+                usePlayerStore.getState().setIsFetchingLyrics(foregroundLyricsRequests.size > 0);
+            });
+        foregroundLyricsRequests.set(track.id, request);
         usePlayerStore.getState().setIsFetchingLyrics(true);
-
-        const controller = new AbortController();
-        const timeoutId = setTimeout(() => {
-            try {
-                controller.abort();
-            } catch {}
-        }, 10000);
-
-        // 2. Fetch from LRCLIB API
-        try {
-            const title = encodeURIComponent(track.title);
-
-            // Resolve artist name from WatermelonDB relations
-            let resolvedArtistName = '';
-            try {
-                const collaborators: any[] = await track.queryCollaborators.fetch();
-                if (collaborators && collaborators.length > 0) {
-                    resolvedArtistName = collaborators[0].name; // Use primary artist for best match
-                } else {
-                    const primaryArtist: any = await track.artist;
-                    resolvedArtistName = primaryArtist?.name || '';
-                }
-            } catch {
-                resolvedArtistName = '';
-            }
-            const artistName = encodeURIComponent(resolvedArtistName);
-
-            const url = `https://lrclib.net/api/get?track_name=${title}&artist_name=${artistName}`;
-            console.log(`[LyricsService] Fetching lyrics from: ${url}`);
-
-            const response = await fetch(url, {
-                headers: {
-                    'User-Agent': 'MMPlayer V3.0.0 (https://github.com/pescalerag/mmplayer)'
-                },
-                signal: controller.signal
-            });
-
-            if (!response.ok) {
-                console.log(`[LyricsService] Lyrics API response: ${response.status}`);
-                await database.write(async () => {
-                    await track.update(t => {
-                        t.lyricsFetchFailed = true;
-                    });
-                });
-                return null;
-            }
-
-            const data = await response.json();
-            const lyrics = data.syncedLyrics || data.plainLyrics || null;
-
-            await database.write(async () => {
-                await track.update(t => {
-                    if (lyrics) {
-                        t.lyricsLRC = lyrics;
-                        t.lyricsFetchFailed = false;
-                    } else {
-                        t.lyricsFetchFailed = true;
-                    }
-                });
-            });
-
-            if (lyrics) {
-                console.log(`[LyricsService] Lyrics successfully saved to DB for track: ${track.title}`);
-            } else {
-                console.log(`[LyricsService] No lyrics found for track: ${track.title}`);
-            }
-
-            return lyrics;
-        } catch (error: any) {
-            if (error?.name === 'AbortError') {
-                console.warn(`[LyricsService] Fetch timed out for track: ${track.title}`);
-            } else {
-                console.error("[LyricsService] Error fetching lyrics:", error);
-            }
-            return null;
-        } finally {
-            clearTimeout(timeoutId);
-            activeFetchingTrackIds.delete(track.id);
-            usePlayerStore.getState().setIsFetchingLyrics(activeFetchingTrackIds.size > 0);
-        }
+        return request;
     },
 
     importCustomLyrics: async (track: Track): Promise<string | null> => {

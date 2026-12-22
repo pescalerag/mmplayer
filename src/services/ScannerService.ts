@@ -9,6 +9,7 @@ import { Platform, Image as RNImage } from 'react-native';
 import { createMMKV } from 'react-native-mmkv';
 import { findAndScanUnindexedAudioFiles, getAudioFiles, getReplayGainMetadata, readMetadata } from '../../modules/native-audio-scanner';
 import { database } from '../database';
+import { localOrigin } from '../database/localOrigin';
 import Album from '../database/models/Album';
 import Artist from '../database/models/Artist';
 import Playlist from '../database/models/Playlist';
@@ -53,7 +54,7 @@ const sanitizeDbString = (str: string | undefined | null) => {
 // 1. Helper function to find and delete tracks with missing files
 const removeMissingTracks = async (tracksCollection: any, onProgress?: (phase: string) => void) => {
     onProgress?.(i18n.t('scanner.verifying_files'));
-    const allTracksRaw = await tracksCollection.query().unsafeFetchRaw();
+    const allTracksRaw = await tracksCollection.query(localOrigin).unsafeFetchRaw();
     const trackIdsToDelete: string[] = [];
 
     const CHUNK_SIZE = 50;
@@ -490,7 +491,7 @@ const performCreateTracks = async (
     const existingArtists = await artistsCollection.query().fetch();
     for (const a of existingArtists) artistCache.set(getArtistStorageName(a.storedName ?? a.name), a);
 
-    const existingAlbums = await albumsCollection.query().fetch();
+    const existingAlbums = await albumsCollection.query(localOrigin).fetch();
     for (const a of existingAlbums) albumCache.set(getAlbumStorageTitle(a.storedTitle ?? a.title), a);
 
     let batchOps: any[] = [];
@@ -836,7 +837,7 @@ export const ScannerService = {
 
             // --- Fase 1: Diffing Rápido (Solo Strings) ---
             onProgress?.(0, 0, i18n.t('scanner.analyzing_changes'));
-            const allTracks = await tracksCollection.query().fetch();
+            const allTracks = await tracksCollection.query(localOrigin).fetch();
             
             const excludedFolders = useSettingsStore.getState().excludedFolders;
             const excludedSongs = useSettingsStore.getState().excludedSongs || [];
@@ -1034,7 +1035,7 @@ export const ScannerService = {
             const artistMap = new Map<string, string>();
             allArtists.forEach(a => artistMap.set(a.id, getArtistStorageName(a.storedName ?? a.name)));
 
-            const allAlbums = await albumsCollection.query().fetch();
+            const allAlbums = await albumsCollection.query(localOrigin).fetch();
             const albumMap = new Map<string, string>();
             allAlbums.forEach(al => albumMap.set(al.id, getAlbumStorageTitle(al.storedTitle ?? al.title)));
 
@@ -1164,7 +1165,7 @@ export const ScannerService = {
                     const existingArtists = await artistsCollection.query().fetch();
                     for (const a of existingArtists) artistCache.set(getArtistStorageName(a.storedName ?? a.name), a);
 
-                    const existingAlbums = await albumsCollection.query().fetch();
+                    const existingAlbums = await albumsCollection.query(localOrigin).fetch();
                     for (const a of existingAlbums) albumCache.set(getAlbumStorageTitle(a.storedTitle ?? a.title), a);
 
                     if (canciones_actualizadas.length > 0) {
@@ -1414,7 +1415,7 @@ export const ScannerService = {
             const artistsCollection = database.collections.get<Artist>('artists');
             const collaboratorsCollection = database.collections.get('track_collaborators');
 
-            const existingTracks = await tracksCollection.query().fetch();
+            const existingTracks = await tracksCollection.query(localOrigin).fetch();
             const trackMap = new Map<string, Track>();
             existingTracks.forEach(t => trackMap.set(t.fileUrl, t));
 
@@ -1477,8 +1478,8 @@ export const ScannerService = {
             const artistsCollection = database.collections.get<Artist>('artists');
 
             const [tracks, albums, artists] = await Promise.all([
-                tracksCollection.query().fetch(),
-                albumsCollection.query().fetch(),
+                tracksCollection.query(localOrigin).fetch(),
+                albumsCollection.query(localOrigin).fetch(),
                 artistsCollection.query().fetch()
             ]);
 
@@ -1682,7 +1683,7 @@ export const ScannerService = {
 
             // Buscamos todas las canciones cuya URL empiece por la ruta de la carpeta y filtramos por la carpeta exacta
             const allTracks = await tracksCollection.query(
-                Q.where('file_url', Q.like(`${folderPath}%`))
+                Q.where('file_url', Q.like(`${folderPath}%`)), localOrigin
             ).fetch();
 
             const tracksToDelete = allTracks.filter(t => {
@@ -1765,7 +1766,7 @@ export const ScannerService = {
             const tracksCollection = database.collections.get<Track>('tracks');
 
             const tracksToDelete = await tracksCollection.query(
-                Q.where('file_url', songPath)
+                Q.where('file_url', songPath), localOrigin
             ).fetch();
 
             if (tracksToDelete.length > 0) {
@@ -1839,7 +1840,7 @@ export const ScannerService = {
             const tracksCollection = database.collections.get<Track>('tracks');
 
             const tracksToDelete = await tracksCollection.query(
-                Q.where('file_url', Q.oneOf(songPaths))
+                Q.where('file_url', Q.oneOf(songPaths)), localOrigin
             ).fetch();
 
             if (tracksToDelete.length > 0) {
@@ -1911,7 +1912,7 @@ export const ScannerService = {
     migrateLastModifiedIfNeeded: async () => {
         try {
             const tracksCollection = database.collections.get<Track>('tracks');
-            const allTracks = await tracksCollection.query().fetch();
+            const allTracks = await tracksCollection.query(localOrigin).fetch();
             const tracksToMigrate = allTracks.filter(t => !t.lastModified);
 
             if (tracksToMigrate.length === 0) {
@@ -1961,6 +1962,7 @@ export const ScannerService = {
             const tracksCollection = database.collections.get<Track>('tracks');
             // Include previously scanned tracks whose peak has not been read yet.
             const tracksWithoutGain = await tracksCollection.query(
+                localOrigin,
                 Q.or(Q.where('replay_gain', Q.eq(null as any)), Q.where('replay_peak', Q.eq(null as any)))
             ).fetch();
 
@@ -2022,7 +2024,7 @@ export const ScannerService = {
     ): Promise<number> => {
         try {
             const albumsCollection = database.collections.get<Album>('albums');
-            const allAlbums = await albumsCollection.query().fetch();
+            const allAlbums = await albumsCollection.query(localOrigin).fetch();
 
             const affectedAlbums = allAlbums.filter(a => a.coverUrl && a.coverUrl.startsWith('content://'));
 

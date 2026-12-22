@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState, useRef } from 'react';
 import { AppState, AppStateStatus } from 'react-native';
 import Track from '../database/models/Track';
-import { LyricsService, parseLRC } from '../services/LyricsService';
+import { parseLRC } from '../services/LyricsService';
 import { usePlayerStore } from '../store/usePlayerStore';
 import TrackPlayer, { State } from 'react-native-track-player';
 import { usePlaybackState } from './usePlaybackState';
+import { useLyricsLookup } from './useLyricsLookup';
 
 const sanitizePos = (pos: any): number => {
     return (typeof pos === 'number' && !isNaN(pos) && isFinite(pos) && pos >= 0) ? pos : 0;
@@ -74,37 +75,10 @@ export function useSyncedLyrics(track: Track | null, currentPosition?: number) {
         effectiveActiveIndex = -1;
     }
 
-    const [isLocalLoading, setIsLocalLoading] = useState(false);
-    const isFetchingLyrics = usePlayerStore(state => state.isFetchingLyrics);
+    const { isLoading, searchError } = useLyricsLookup(track);
     const speed = usePlayerStore(state => state.playbackSpeed);
-    const isLoading = isLocalLoading || isFetchingLyrics;
     const playbackState = usePlaybackState();
     const isPlaying = playbackState.state === State.Playing;
-
-    useEffect(() => {
-        if (!track) return;
-        if (track.lyricsLRC || track.lyricsFetchFailed) {
-            setIsLocalLoading(false);
-            return;
-        }
-
-        let isMounted = true;
-        setIsLocalLoading(true);
-
-        LyricsService.fetchLyrics(track)
-            .catch(err => {
-                console.error("[useSyncedLyrics] Error loading lyrics:", err);
-            })
-            .finally(() => {
-                if (isMounted) {
-                    setIsLocalLoading(false);
-                }
-            });
-
-        return () => {
-            isMounted = false;
-        };
-    }, [track?.id, track?.lyricsLRC, track?.lyricsFetchFailed]);
 
     const lastIndexRef = useRef<number>(activeIndex);
     const lastFrameTimeRef = useRef<number>(Date.now());
@@ -366,6 +340,7 @@ export function useSyncedLyrics(track: Track | null, currentPosition?: number) {
         parsedLyrics,
         activeIndex: effectiveActiveIndex,
         isLoading,
+        searchError,
         isSynced,
         lyricsText: track?.lyricsLRC || null,
     };

@@ -10,6 +10,7 @@ const port = (name) => resolve(root, "src/renderer/ports", name);
 const modules = {
   "services/LocalCastService": "localCast.ts",
   "services/MetadataEditorService": "metadataEditor.ts",
+  "services/CloudLibraryService": "cloudLibrary.ts",
   "hooks/useSheetProps": "sheetProps.tsx",
   "hooks/useUnsavedDocument": "unsavedDocument.ts",
   "hooks/usePlayerArtworkLayout": "playerArtworkLayout.ts",

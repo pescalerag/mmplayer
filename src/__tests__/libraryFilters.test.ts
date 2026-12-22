@@ -26,6 +26,7 @@ it('combines favorite, rating, duration, lyrics, genre and file format filters',
   expect(matchesTrackFilters(songs[1], { ...EMPTY_SECTION_FILTERS, genre: 'electronica', formats: 'mp3', lyrics: 'no' }, index())).toBe(true);
   expect(matchesTrackFilters(songs[1], { ...EMPTY_SECTION_FILTERS, minRating: 0 }, index())).toBe(false);
   expect(fileFormat('file:///music/hello%20world.FLAC')).toBe('flac');
+  expect(fileFormat('mmplayer-remote://track/example', 'mp3')).toBe('mp3');
 });
 
 it('uses all recorded track history for never-played, irrespective of the artist date range', () => {

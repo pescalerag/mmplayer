@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Alert } from 'react-native';
-import { Q } from '@nozbe/watermelondb';
+import { isRemoteFolder, libraryFolderQuery, trackFolderPath } from '@/utils/libraryFolder';
 import { database } from '../../database';
 import Track from '../../database/models/Track';
 import { ScannerService } from '../../services/ScannerService';
@@ -31,15 +31,10 @@ export default function FolderMenuSheet() {
     const loadTracks = async () => {
       try {
         const tracksList = await database.collections.get<Track>('tracks').query(
-          Q.where('file_url', Q.like(`${selectedFolderPath}%`))
+          ...libraryFolderQuery(selectedFolderPath)
         ).fetch();
         
-        const directTracksList = tracksList.filter(t => {
-          const lastSlash = t.fileUrl.lastIndexOf('/');
-          if (lastSlash === -1) return false;
-          const dirPath = t.fileUrl.substring(0, lastSlash);
-          return dirPath === selectedFolderPath;
-        });
+        const directTracksList = tracksList.filter(t => trackFolderPath(t) === selectedFolderPath);
 
         setTracks(directTracksList);
       } catch (error) {
@@ -132,10 +127,8 @@ export default function FolderMenuSheet() {
         }}
       />
 
-      {/* Separator */}
+      {!isRemoteFolder(selectedFolderPath) && <>
       <MenuSeparator />
-
-      {/* OPTION: Exclude */}
       <MenuOption
         icon="eye-off-outline"
         text={t('actions.exclude_scan')}
@@ -143,6 +136,7 @@ export default function FolderMenuSheet() {
         textStyle={{ color: colors.heartIcon }}
         onPress={handleExclude}
       />
+      </>}
     </BaseMenuSheet>
   );
 }

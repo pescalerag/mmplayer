@@ -11,8 +11,15 @@ import { setQueueSnapshot } from '../store/useQueueSnapshotStore';
 import * as FileSystem from 'expo-file-system/legacy';
 import { useSettingsStore } from '../store/useSettingsStore';
 import i18n from '../constants/i18n';
+import { resolveCloudMedia } from '../services/CloudLibraryService';
+import { fetch as fetchStream } from 'expo/fetch';
 
 jest.unmock('../services/LocalCastService');
+jest.mock('../services/CloudLibraryService', () => ({ resolveCloudMedia: jest.fn() }));
+jest.mock('expo/fetch', () => ({ fetch: jest.fn() }));
+jest.mock('expo-file-system', () => ({
+  File: jest.fn(() => ({ create: jest.fn(), open: () => ({ writeBytes: jest.fn(), close: jest.fn() }) })),
+}));
 jest.mock('../services/PlaybackService', () => ({ PlaybackTimeTracker: { addReportedSeconds: jest.fn(), onStateNotPlaying: jest.fn(), getAccumulatedSeconds: jest.fn(() => 100), clearAccumulated: jest.fn() } }));
 jest.mock('../services/PlaybackListenService', () => ({ PlaybackListenService: { save: jest.fn().mockResolvedValue(undefined) } }));
 jest.mock('../services/LocalCastQueueService', () => ({ LocalCastQueueService: { read: jest.fn(async () => ({ queueVersion: 'version', hasNext: true, shuffleOnQueueEnd: false })), advance: jest.fn(async () => true), validate: jest.fn(async () => false),
@@ -51,6 +58,36 @@ describe('LocalCast HTTP integration', () => {
     await handler({ url, type }, res);
     return res;
   }
+  it('does not serve unresolved cloud audio', async () => {
+    expect(await LocalCastService.prepareTrack({ id: 'remote', url: 'https://example.test/audio', cloudReference: { sourceId: 'source' } })).toBeNull();
+    expect(await LocalCastService.prepareTrack({ id: 'remote', fileUrl: 'mmplayer-remote://track/remote', sourceId: 'source' })).toBeNull();
+    expect(FileSystem.copyAsync).not.toHaveBeenCalled();
+  });
+  it('stages a complete authenticated cloud track for LocalCast and discards truncated responses', async () => {
+    const media = { url: 'https://music.test/audio', headers: { Authorization: 'Bearer fixture' } };
+    jest.mocked(resolveCloudMedia).mockResolvedValue(media);
+    const response = (range: string, size: number) => new Response(new Uint8Array(size), {
+      status: 206, headers: { 'Content-Range': range },
+    }) as unknown as Awaited<ReturnType<typeof fetchStream>>;
+    jest.mocked(fetchStream)
+      .mockResolvedValueOnce(response('bytes 0-1023/2048', 1024))
+      .mockResolvedValueOnce(response('bytes 0-1023/1024', 512))
+      .mockResolvedValueOnce(response('bytes 0-1023/1024', 1025))
+      .mockResolvedValueOnce(response('bytes 0-1023/1024', 1024));
+    const track = { id: 'remote', cloudReference: { sourceId: 'source', trackId: 'song' } };
+    expect(await LocalCastService.prepareTrack(track)).toBeNull();
+    expect(await LocalCastService.prepareTrack(track)).toBeNull();
+    expect(await LocalCastService.prepareTrack(track)).toBeNull();
+    expect(FileSystem.moveAsync).not.toHaveBeenCalled();
+    const cached = await LocalCastService.prepareTrack(track);
+    expect(cached?.filePath).toMatch(/cast_track_remote\.mp3$/);
+    expect(JSON.stringify(cached)).not.toContain('fixture');
+    expect(fetchStream).toHaveBeenCalledWith(media.url, {
+      headers: { ...media.headers, Range: 'bytes=0-67108863' },
+      redirect: 'error',
+      signal: expect.anything(),
+    });
+  });
   it('logs bounded browser errors only from the active casting session', async () => {
     expect((await request('/api/client-error?sessionId=old&message=ignored', 'POST')).json).toHaveBeenCalledWith({ success: false }, 409);
     const message = 'x'.repeat(3000);

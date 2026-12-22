@@ -39,7 +39,7 @@ export const HorizontalCarousel: React.FC<HorizontalCarouselProps> = ({
           {title}
         </Text>
         {onSeeAll && (
-          <TouchableOpacity onPress={onSeeAll} hitSlop={8}>
+          <TouchableOpacity onPress={onSeeAll} accessibilityRole="button" hitSlop={8}>
             <Text style={{ color: colors.accent, fontFamily: fonts.regular, fontSize: 14, fontWeight: '700' }}>
               {seeAllLabel}
             </Text>

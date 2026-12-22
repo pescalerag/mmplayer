@@ -1,4 +1,5 @@
 const { app, clipboard, ClipboardItem, dialog, nativeImage } = require('electron');
+const { Buffer } = require('node:buffer');
 const { writeFile, appendFile, readFile, mkdir, copyFile, rename } = require('node:fs/promises');
 const { pathToFileURL } = require('node:url');
 const { join } = require('node:path');
@@ -160,4 +161,4 @@ app.on('browser-window-created', (_, window) => {
     }
   });
 });
-require('../../build/main.cjs');
+require(join(output, 'build', 'main.cjs'));

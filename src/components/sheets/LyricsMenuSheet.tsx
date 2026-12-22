@@ -10,6 +10,7 @@ import { usePlayerStore } from '../../store/usePlayerStore';
 import { LyricsService, parseLRC } from '../../services/LyricsService';
 import { useAppTheme } from '@/hooks/useAppTheme';
 import { BaseMenuSheet, MenuOption } from '@/components/sheets/BaseMenuSheet';
+import { searchLyricsWithFeedback } from '../player/lyricsSearchFeedback';
 
 export default function LyricsMenuSheet() {
   const { colors } = useAppTheme();
@@ -80,29 +81,10 @@ export default function LyricsMenuSheet() {
     }
   };
 
-  const handleSearchLyrics = async () => {
-    if (LyricsService.isFetching()) {
-      Alert.alert(
-        t('actions.warning') || 'Atención',
-        t('lyrics.search_in_progress') || 'Ya hay una búsqueda de letras en curso en este momento.'
-      );
-      return;
-    }
-
-    closeMenu();
-    try {
-      const lyrics = await LyricsService.fetchLyrics(track, true);
-      if (lyrics) {
-        onImportSuccess?.(lyrics);
-        Alert.alert(t('actions.success') || 'Éxito', t('lyrics.search_success') || 'Letras encontradas e importadas correctamente.');
-      } else {
-        Alert.alert(t('actions.error') || 'Error', t('lyrics.search_not_found') || 'No se encontraron letras para esta canción en internet.');
-      }
-    } catch (e) {
-      console.error('Error searching lyrics online:', e);
-      Alert.alert(t('actions.error') || 'Error', t('lyrics.search_error') || 'Ocurrió un error al buscar las letras.');
-    }
-  };
+  const handleSearchLyrics = () => searchLyricsWithFeedback(track, t, {
+    onStart: closeMenu,
+    onFound: onImportSuccess,
+  });
 
   const handleDeleteLyrics = async () => {
     Alert.alert(

@@ -2,7 +2,7 @@ import { updateMetadataBatch, cancelUpdateMetadataBatch, scanMultipleFiles, requ
 import Track from '../database/models/Track';
 import { ScannerService } from './ScannerService';
 
-import { buildMetadataBatch, type EditableMetadata } from '../utils/metadataBatch';
+import { assertEditableMetadataTargets, buildMetadataBatch, type EditableMetadata } from '../utils/metadataBatch';
 export type { EditableMetadata } from '../utils/metadataBatch';
 
 let isCancelled = false;
@@ -19,6 +19,7 @@ export const MetadataEditorService = {
         autoNumberTracks: boolean = false,
         onProgress?: (current: number, total: number) => void
     ): Promise<void> => {
+        assertEditableMetadataTargets(tracks);
         const batchList = buildMetadataBatch(tracks, metadata, isBatchMode, autoNumberTracks);
 
         if (batchList.length > 0) {

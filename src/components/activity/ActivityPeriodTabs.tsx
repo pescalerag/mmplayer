@@ -33,6 +33,8 @@ export function ActivityPeriodTabs({
         return (
           <TouchableOpacity
             key={p}
+            accessibilityRole="tab"
+            aria-selected={isActive}
             onPress={() => onPeriodChange(p)}
             activeOpacity={0.75}
             style={[styles.periodTab, isActive && { backgroundColor: colors.accent }]}

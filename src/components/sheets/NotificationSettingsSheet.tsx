@@ -206,6 +206,7 @@ export default function NotificationSettingsSheet() {
 const styles = StyleSheet.create({
   container: {
     width: '100%',
+    flexShrink: 1,
   },
   header: {
     paddingBottom: 16,

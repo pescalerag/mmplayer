@@ -1,14 +1,29 @@
-import { appSchema, tableSchema } from '@nozbe/watermelondb';
+import { appSchema, tableSchema, type ColumnSchema } from '@nozbe/watermelondb';
+
+export const sourceColumn: ColumnSchema = { name: 'source_id', type: 'string', isOptional: true, isIndexed: true };
+export const remoteMediaColumns: ColumnSchema[] = [
+    { name: 'remote_folder_name', type: 'string', isOptional: true },
+    { name: 'remote_format', type: 'string', isOptional: true },
+];
+export const remoteTrackColumns: ColumnSchema[] = [
+    sourceColumn,
+    { name: 'remote_id', type: 'string', isOptional: true },
+    { name: 'remote_folder_id', type: 'string', isOptional: true },
+    { name: 'remote_revision', type: 'string', isOptional: true },
+    { name: 'remote_unavailable', type: 'boolean', isOptional: true },
+];
 
 export const mySchema = appSchema({
-    version: 23,
+    version: 25,
     tables: [
         tableSchema({
             name: 'tracks',
             columns: [
                 { name: 'title', type: 'string' },
                 { name: 'normalized_title', type: 'string' },
-                { name: 'file_url', type: 'string' }, // La ruta local del archivo
+                { name: 'file_url', type: 'string' },
+                ...remoteTrackColumns,
+                ...remoteMediaColumns,
                 { name: 'duration', type: 'number' },
                 { name: 'is_favorite', type: 'boolean' },
                 { name: 'album_id', type: 'string', isIndexed: true },
@@ -32,6 +47,7 @@ export const mySchema = appSchema({
             columns: [
                 { name: 'title', type: 'string' },
                 { name: 'normalized_title', type: 'string' },
+                sourceColumn,
                 { name: 'year', type: 'number', isOptional: true },
                 { name: 'cover_url', type: 'string', isOptional: true }, // Portada local
                 { name: 'cover_color', type: 'string', isOptional: true },

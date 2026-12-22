@@ -14,7 +14,7 @@ jest.mock('@/hooks/useAppTheme', () => ({ useAppTheme: () => ({ colors: { text: 
 jest.mock('@react-native-community/slider', () => 'Slider');
 jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ bottom: 24 }) }));
 jest.mock('@expo/vector-icons', () => ({ Ionicons: 'Icon' }));
-jest.mock('react-native', () => ({ Text: 'Text', View: 'View', ScrollView: 'ScrollView', TouchableOpacity: 'Button', Switch: 'Switch', useWindowDimensions: () => ({ height: 800 }), StyleSheet: { create: (styles: any) => styles } }));
+jest.mock('react-native', () => ({ Platform: { OS: 'android' }, Text: 'Text', View: 'View', ScrollView: 'ScrollView', TouchableOpacity: 'Button', Switch: 'Switch', useWindowDimensions: () => ({ height: 800 }), StyleSheet: { create: (styles: any) => styles } }));
 jest.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 
 const nodes = (tree: any): any[] => tree && typeof tree === 'object' ? [tree, ...React.Children.toArray(tree.props?.children).flatMap(nodes)] : [];

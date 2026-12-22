@@ -1,5 +1,6 @@
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RouteProp, NavigatorScreenParams } from '@react-navigation/native';
+import type { LibraryTabType } from '../store/useSettingsStore';
 export type HomeStackParamList = {
     Home: undefined;
     ArtistDetail: { artistId: string; fromPlayer?: boolean };
@@ -7,6 +8,7 @@ export type HomeStackParamList = {
     PlaylistDetail: { playlistId: string };
     FavoritesDetail: undefined;
     WeeklyActivity: { fromProfile?: boolean } | undefined;
+    TagDetail: { tagId: string; tagName: string; tagColor: string };
     SmartListDetail: { smartListId: string };
     UserProfile: undefined;
     Support: undefined;
@@ -18,6 +20,7 @@ export type HomeStackParamList = {
 
 export type ActivityStackParamList = {
     Activity: undefined;
+    TagDetail: { tagId: string; tagName: string; tagColor: string };
     ArtistDetail: { artistId: string; fromPlayer?: boolean };
     AlbumDetail: { albumId: string; fromPlayer?: boolean };
     SmartListDetail: { smartListId: string };
@@ -25,7 +28,7 @@ export type ActivityStackParamList = {
 };
 
 export type LibraryStackParamList = {
-    Library: { tab?: 'albums' } | undefined;
+    Library: { tab?: LibraryTabType } | undefined;
     ArtistDetail: { artistId: string; fromPlayer?: boolean };
     AlbumDetail: { albumId: string; fromPlayer?: boolean };
     TagDetail: { tagId: string; tagName: string; tagColor: string };

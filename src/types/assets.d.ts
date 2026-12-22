@@ -3,3 +3,8 @@ declare module '*.png' {
   const source: number | string | { uri: string };
   export default source;
 }
+
+declare module '*.webp' {
+  const source: number | string | { uri: string };
+  export default source;
+}

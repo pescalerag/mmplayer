@@ -1,4 +1,5 @@
 import { LyricsSyncService } from "../../../../../src/services/LyricsSyncService";
+import { filterCloudQueue, isCloudTrackPlayable } from '../../../../../src/store/useCloudAvailability';
 import { create } from "zustand";
 import { player } from "../player";
 import { database } from "./database";
@@ -10,6 +11,7 @@ import {
 } from "./queues";
 import { useSettingsStore } from "../../../../../src/store/useSettingsStore";
 import { useToastStore } from "../../../../../src/store/useToastStore";
+import { beginQueueSnapshotRead, publishNativeQueue } from "../../../../../src/store/useQueueSnapshotStore";
 import { ShuffleService } from "../../../../../src/services/ShuffleService";
 import i18n from "../../../../../src/constants/i18n";
 import type Track from "../../../../../src/database/models/Track";
@@ -141,15 +143,17 @@ const start = async (
   autoplay = true,
 ) => {
   const safeIdx = Math.max(0, Math.min(tracks.length - 1, index));
+  const selection = filterCloudQueue(tracks, safeIdx);
+  if (!selection?.tracks.length) return;
   usePlayerStore.setState({
     playbackContext: context,
-    activeTrack: tracks[safeIdx] ?? null,
+    activeTrack: selection.tracks[selection.index],
     isShuffleEnabled: false,
     isShuffling: false,
     shuffleOriginalQueue: [],
     userQueueSize: 0,
   });
-  await player.start(await resolveTracks(tracks), safeIdx, autoplay);
+  await player.start(await resolveTracks(selection.tracks), selection.index, autoplay);
   await usePlayerStore.getState().refreshRecentsFromDatabase();
 };
 
@@ -405,6 +409,7 @@ export const usePlayerStore = create<any>((set, get) => ({
   loadQueue: start,
   playSingleTrack: (track: Track, context = "") => start([track], 0, context),
   startShuffled: async (tracks: Track[], context = "") => {
+    tracks = tracks.filter(isCloudTrackPlayable);
     if (!tracks.length) return;
     const resolved = await resolveTracks(tracks);
     await player.startShuffled(
@@ -437,24 +442,24 @@ export const usePlayerStore = create<any>((set, get) => ({
   },
   addToQueue: async (tracks: Track[]) => {
     const { queueAddBehavior } = useSettingsStore.getState();
-    const resolved = await resolveTracks(tracks);
+    const resolved = await resolveTracks(tracks.filter(isCloudTrackPlayable));
     player.add(
       resolved,
       queueAddBehavior === "user_queue" ? "after-manual" : "context",
     );
   },
   addNext: async (tracks: Track[]) => {
-    const resolved = await resolveTracks(tracks);
+    const resolved = await resolveTracks(tracks.filter(isCloudTrackPlayable));
     player.add(resolved, true);
   },
   addToQueueNext: async (trackOrTracks: Track | Track[]) => {
     const list = Array.isArray(trackOrTracks) ? trackOrTracks : [trackOrTracks];
-    const resolved = await resolveTracks(list);
+    const resolved = await resolveTracks(list.filter(isCloudTrackPlayable));
     player.add(resolved, true);
   },
   addToQueueEnd: async (trackOrTracks: Track | Track[]) => {
     const list = Array.isArray(trackOrTracks) ? trackOrTracks : [trackOrTracks];
-    const resolved = await resolveTracks(list);
+    const resolved = await resolveTracks(list.filter(isCloudTrackPlayable));
     const { queueAddBehavior } = useSettingsStore.getState();
     player.add(
       resolved,
@@ -500,6 +505,7 @@ export const usePlayerStore = create<any>((set, get) => ({
     deletedTracks: string[] = [],
     deletedAlbums: string[] = [],
     deletedArtists: string[] = [],
+    preserveRecents = false,
   ) => {
     if (deletedTracks.length > 0) player.removeTracks(deletedTracks);
     const removedIds = new Set([
@@ -507,7 +513,7 @@ export const usePlayerStore = create<any>((set, get) => ({
       ...deletedAlbums,
       ...deletedArtists,
     ]);
-    if (removedIds.size > 0) {
+    if (removedIds.size > 0 && !preserveRecents) {
       set({
         recentMedia: get().recentMedia.filter(
           (item: any) => !removedIds.has(item.id),
@@ -737,7 +743,7 @@ player.setShuffleExclusionChecker((track) => {
 });
 
 let revision = 0;
-let queueSignature = "";
+let lastQueue: { slot: number; index: number; trackIds: string[]; track: LibraryTrack | null } | undefined;
 let lyricsPrefetchRevision = 0;
 let lyricsPrefetchTimer: ReturnType<typeof setTimeout> | undefined;
 function prefetchQueueLyrics(index: number, ids: string[]) {
@@ -752,11 +758,12 @@ function prefetchQueueLyrics(index: number, ids: string[]) {
 async function synchronizePlayer() {
   const view = player.getSnapshot();
   const queue = view.queues[view.activeQueue];
-  const signature = [view.activeQueue, queue.index, ...queue.trackIds].join(
-    ":",
-  );
-  const changedQueue = signature !== queueSignature;
-  queueSignature = signature;
+  const changedQueue = lastQueue?.slot !== view.activeQueue || lastQueue.index !== queue.index || lastQueue.trackIds !== queue.trackIds;
+  const queueTracks = changedQueue || lastQueue?.track !== view.track ? player.getQueueTracks() : null;
+  if (queueTracks) {
+    lastQueue = { slot: view.activeQueue, index: queue.index, trackIds: queue.trackIds, track: view.track };
+    publishNativeQueue(queueTracks, queue.index, beginQueueSnapshotRead());
+  }
   if (changedQueue) prefetchQueueLyrics(queue.index, [...queue.trackIds]);
   const isLooping = queue.repeat === "all";
   const hasPrev = queue.trackIds.length > 0 && (queue.index > 0 || isLooping);
@@ -766,10 +773,9 @@ async function synchronizePlayer() {
       isLooping ||
       queue.shuffleOnEnd);
   usePlayerStore.setState({
-    ...(changedQueue
+    ...(changedQueue && queueTracks
       ? {
-          userQueueSize: player
-            .getQueueTracks()
+          userQueueSize: queueTracks
             .slice(queue.index + 1)
             .filter((track) => track.isManual).length,
         }

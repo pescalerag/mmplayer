@@ -504,6 +504,7 @@ const getStyles = (colors: any, fonts: any) =>
   StyleSheet.create({
     container: {
       width: '100%',
+      flexShrink: 1,
     },
     internetWarningBox: {
       flexDirection: 'row',

@@ -1,3 +1,16 @@
+import type { NavigationProp } from '@react-navigation/native';
+import type { LibraryTabType } from '../store/useSettingsStore';
+import type { MainTabParamList } from './types';
+
+export function openLibraryTab(navigation: Pick<NavigationProp<MainTabParamList>, 'navigate'>, tab: LibraryTabType) {
+    navigation.navigate('Biblioteca', { screen: 'Library', params: { tab }, pop: true });
+}
+
+export function getRequestedLibraryTab(params?: { tab?: LibraryTabType; params?: { tab?: LibraryTabType } }) {
+    // The desktop screen host forwards the nested navigation params intact.
+    return params?.tab ?? params?.params?.tab;
+}
+
 type TabState = {
     index: number;
     routes: readonly { name: string; state?: { index?: number } }[];

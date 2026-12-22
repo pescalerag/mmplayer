@@ -60,6 +60,25 @@ it('keeps the player slot square and the physical cassette inside it', () => {
     expect(tree.props.children.props.style.height).toBe(195);
 });
 
+it('retries a failed cover once without blur and keeps the same cover URI', () => {
+    let isRetry = false;
+    jest.spyOn(React, 'useState').mockImplementation(() => [isRetry, (value: boolean) => { isRetry = value; }] as any);
+    const onReady = jest.fn();
+    const cover = render({ onReady }).props.children.props.children[1];
+    const first = cover.type(cover.props);
+    expect(first.props.blurRadius).toBe(15);
+    first.props.onError();
+    expect(onReady).not.toHaveBeenCalled();
+
+    const retry = cover.type(cover.props);
+    expect(retry.key).not.toBe(first.key);
+    expect(retry.props.source).toEqual({ uri: 'file:///cover.jpg' });
+    expect(retry.props.blurRadius).toBe(0);
+    retry.props.onError();
+    expect(cover.type(cover.props).key).toBe(retry.key);
+    expect(onReady).toHaveBeenCalledTimes(1);
+});
+
 it('turns the empty reel faster and exchanges speeds after seeking to the end', () => {
     render({ isPlaying: true, progress: 0 });
     expect(mockSetActive).toHaveBeenLastCalledWith(true);

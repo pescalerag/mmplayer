@@ -16,7 +16,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 24
           cache: 'npm'
       - name: Install dependencies
         run: npm ci --legacy-peer-deps --ignore-scripts
@@ -26,6 +26,8 @@ jobs:
         run: npm run test:coverage
       - name: Run LocalCast native bridge tests
         run: npm run test:localcast-native
+      - name: Run library server tests with coverage
+        run: npm run server:test:coverage
       - name: SonarQube Scan
         uses: SonarSource/sonarqube-scan-action@299e4b793aaa83bf2aba7c9c14bedbb485688ec4
         env:
