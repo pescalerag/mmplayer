@@ -3,7 +3,7 @@
     "name": "MMPlayer",
     "slug": "mmplayer",
     "icon": "./src/assets/images/icon.png",
-    "version": "3.1.0",
+    "version": "3.1.1",
     "orientation": "portrait",
     "scheme": ["mmplayer", "trackplayer"],
     "userInterfaceStyle": "automatic",
@@ -38,7 +38,7 @@
         "monochromeImage": "./src/assets/images/splash-icon.png"
       },
       "package": "com.pescalerag.mmplayer",
-      "versionCode": 36,
+      "versionCode": 37,
       "newArchEnabled": true,
       "navigationBar": {
         "barStyle": "light-content",

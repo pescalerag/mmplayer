@@ -17,6 +17,8 @@ export async function setupPlayer() {
     } catch {
         await TrackPlayer.setupPlayer({
             autoHandleInterruptions: true,
+            // Both the active player and the crossfade deck buffer audio.
+            ...(Platform.OS === 'android' ? { minBuffer: 8, maxBuffer: 15, playBuffer: 2 } : {}),
         });
     }
 

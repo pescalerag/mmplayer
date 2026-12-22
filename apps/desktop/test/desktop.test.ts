@@ -1,3 +1,4 @@
+import { pcmHeader } from "../src/main/wma";
 import { archiveSize, createArchive, extractArchive } from "../src/main/archives";
 import { replaceFile } from '../src/main/atomicFile';
 import { createServer } from 'node:net';
@@ -481,18 +482,7 @@ function wav(seconds = 1) {
   const rate = 8000,
     frames = rate * seconds,
     output = Buffer.alloc(44 + frames * 2);
-  output.write("RIFF", 0);
-  output.writeUInt32LE(output.length - 8, 4);
-  output.write("WAVEfmt ", 8);
-  output.writeUInt32LE(16, 16);
-  output.writeUInt16LE(1, 20);
-  output.writeUInt16LE(1, 22);
-  output.writeUInt32LE(rate, 24);
-  output.writeUInt32LE(rate * 2, 28);
-  output.writeUInt16LE(2, 32);
-  output.writeUInt16LE(16, 34);
-  output.write("data", 36);
-  output.writeUInt32LE(frames * 2, 40);
+  pcmHeader(rate, 1, frames * 2).copy(output);
   for (let i = 0; i < frames; i++)
     output.writeInt16LE(
       Math.round(Math.sin((2 * Math.PI * 440 * i) / rate) * 5000),
@@ -3893,4 +3883,45 @@ test("unsaved desktop documents block navigation and resume the exact confirmed 
   confirm!(); assert.deepEqual(transitions, ["sidebar"]);
   unregister(); requestDesktopNavigation(() => transitions.push("clean"));
   assert.deepEqual(transitions, ["sidebar", "clean"]);
+});
+test("local WMA plays as seekable PCM and leaves the original intact", async () => {
+  const directory = await temporary();
+  const data = join(directory, "data");
+  const music = join(directory, "music");
+  await mkdir(data);
+  await mkdir(music);
+  const source = join(music, "Pista #1.WMA");
+  const original = await readFile(resolve("test/fixtures/tone.wma"));
+  await writeFile(source, original);
+  const worker = new LibraryWorkerClient(resolve("build/libraryWorker.cjs"), data, () => {});
+  try {
+    await worker.request("initialize");
+    await worker.request("addRoots", [music]);
+    const { tracks } = await worker.request<LibrarySnapshot>("library");
+    assert.equal(tracks.length, 1);
+    const lookup = () => worker.request<string | null>("media", { id: tracks[0].id, kind: "track" });
+    const [file, repeated] = await Promise.all([lookup(), lookup()]);
+    assert.ok(file?.endsWith(".wav"));
+    assert.equal(file, repeated);
+    const url = "mmplayer-media://track/song";
+    const response = await mediaResponse(new Request(url), lookup);
+    assert.equal(response.headers.get("Content-Type"), "audio/wav");
+    const pcm = Buffer.from(await response.arrayBuffer());
+    assert.equal(pcm.toString("ascii", 0, 4), "RIFF");
+    assert.equal(pcm.readUInt32LE(24), 44100);
+    assert.equal(pcm.readUInt32LE(40), pcm.length - 44);
+    assert.ok(pcm.length > 80000 && pcm.length < 95000);
+    assert.ok(pcm.subarray(44).some(value => value !== 0));
+    const seek = await mediaResponse(new Request(url, { headers: { Range: "bytes=42000-42100" } }), lookup);
+    assert.equal(seek.status, 206);
+    assert.deepEqual(Buffer.from(await seek.arrayBuffer()), pcm.subarray(42000, 42101));
+    assert.deepEqual(await readFile(source), original);
+    await writeFile(source, "broken");
+    assert.equal(await lookup(), null);
+    await writeFile(source, original);
+    assert.ok(await lookup());
+  } finally {
+    await worker.close();
+    await cleanup(directory);
+  }
 });

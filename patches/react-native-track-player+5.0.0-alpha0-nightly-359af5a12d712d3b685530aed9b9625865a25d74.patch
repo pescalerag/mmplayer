@@ -81,10 +81,11 @@ index 763583c..0e72abe 100644
    lintOptions {
      disable "GradleCompatible"
    }
-@@ -72,6 +74,9 @@ repositories {
+@@ -72,6 +74,10 @@ repositories {
  def kotlin_version = getExtOrDefault("kotlinVersion")
  
  dependencies {
++  implementation("io.github.jamaismagic.ffmpeg:ffmpeg-kit-main-min-16kb:6.1.4")
 +  testImplementation "junit:junit:4.13.2"
 +  testImplementation "org.robolectric:robolectric:4.14.1"
 +  testImplementation "org.mockito:mockito-core:5.14.2"
@@ -1164,7 +1165,17 @@ diff --git a/node_modules/react-native-track-player/android/src/main/java/com/do
 index f8b9ca1..d25c8ab 100644
 --- a/node_modules/react-native-track-player/android/src/main/java/com/doublesymmetry/kotlinaudio/players/components/MediaFactory.kt
 +++ b/node_modules/react-native-track-player/android/src/main/java/com/doublesymmetry/kotlinaudio/players/components/MediaFactory.kt
-@@ -115,8 +115,8 @@ class MediaFactory (
+@@ -70,6 +70,9 @@ class MediaFactory (
+                 raw.open(DataSpec(uri))
+                 DataSource.Factory { raw }
+             }
++            WmaResolver.matches(uri) -> androidx.media3.datasource.ResolvingDataSource.Factory(
++                DefaultDataSource.Factory(context), WmaResolver(context)
++            )
+             isUriLocalFile(uri) -> {
+                 DefaultDataSource.Factory(context)
+             }
+@@ -115,8 +118,8 @@ class MediaFactory (
          factory: DataSource.Factory
      ): ProgressiveMediaSource {
          return ProgressiveMediaSource.Factory(
@@ -1257,17 +1268,89 @@ diff --git a/node_modules/react-native-track-player/android/src/main/java/com/do
 index 13a6c60..c4e1400 100644
 --- a/node_modules/react-native-track-player/android/src/main/java/com/doublesymmetry/trackplayer/module/MusicModule.kt
 +++ b/node_modules/react-native-track-player/android/src/main/java/com/doublesymmetry/trackplayer/module/MusicModule.kt
-@@ -155,6 +155,7 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
+@@ -73,15 +73,23 @@
+
+     override fun onServiceConnected(name: ComponentName, service: IBinder) {
+         launchInScope {
+-            // If a binder already exists, don't get a new one
+-            if (!::musicService.isInitialized) {
+-                val binder: MusicService.MusicBinder = service as MusicService.MusicBinder
++            val pending = playerSetUpPromise
++            playerSetUpPromise = null
++            val binder = service as? MusicService.MusicBinder
++            if (binder == null) {
++                pending?.reject("invalid_service_binder", "Unexpected music service connection")
++                return@launchInScope
++            }
++            try {
+                 musicService = binder.service
+                 musicService.setupPlayer(playerOptions)
+-                playerSetUpPromise?.resolve(null)
+-            }
+-
+-            isServiceBound = true
++                isServiceBound = true
++            } catch (error: Exception) {
++                isServiceBound = false
++                pending?.reject("player_setup_failed", error)
++                return@launchInScope
++            }
++            pending?.resolve(null)
+         }
+     }
+
+@@ -155,6 +163,7 @@
              this["CAPABILITY_SKIP_TO_NEXT"] = Capability.SKIP_TO_NEXT.ordinal
              this["CAPABILITY_SKIP_TO_PREVIOUS"] = Capability.SKIP_TO_PREVIOUS.ordinal
              this["CAPABILITY_SET_RATING"] = Capability.SET_RATING.ordinal
 +            this["CAPABILITY_LIKE"] = Capability.LIKE.ordinal
              this["CAPABILITY_JUMP_FORWARD"] = Capability.JUMP_FORWARD.ordinal
              this["CAPABILITY_JUMP_BACKWARD"] = Capability.JUMP_BACKWARD.ordinal
- 
-@@ -250,11 +251,16 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
-         val insertBeforeIndexInt = insertBeforeIndex?.toInt() ?: 0;
+
+@@ -188,13 +197,13 @@
+     }
+
+     @SuppressLint("UnspecifiedRegisterReceiverFlag")
+-    override fun setupPlayer(data: ReadableMap?, promise: Promise) {
+-        if (isServiceBound) {
++    override fun setupPlayer(data: ReadableMap?, promise: Promise) = launchInScope {
++        if (isServiceBound || playerSetUpPromise != null) {
+             promise.reject(
+                 "player_already_initialized",
+                 "The player has already been initialized via setupPlayer."
+             )
+-            return
++            return@launchInScope
+         }
+
+         val bundledData = Arguments.toBundle(data)
+@@ -217,7 +226,9 @@
+         val musicModule = this
          try {
+             Intent(context, MusicService::class.java).also { intent ->
+-                context.bindService(intent, musicModule, Context.BIND_AUTO_CREATE)
++                check(context.bindService(intent, musicModule, Context.BIND_AUTO_CREATE)) {
++                    "Music service binding failed"
++                }
+                 val sessionToken =
+                     SessionToken(context, ComponentName(context, MusicService::class.java))
+                 val browserFuture = MediaBrowser.Builder(context, sessionToken).buildAsync()
+@@ -225,7 +236,8 @@
+             }
+         } catch (exception: Exception) {
+             Timber.w(exception, "Could not initialize service")
+-            throw exception
++            playerSetUpPromise = null
++            promise.reject("player_setup_failed", exception)
+         }
+     }
+
+@@ -248,21 +260,28 @@
+         if (verifyServiceBoundOrReject(callback)) return@launchInScope
+
+         val insertBeforeIndexInt = insertBeforeIndex?.toInt() ?: 0;
+-        try {
++        val addedIndex = try {
              val tracks = readableArrayToTrackList(data);
 -            if (insertBeforeIndexInt < -1 || insertBeforeIndexInt > musicService.tracks.size) {
 +            if (insertBeforeIndexInt < -3 || insertBeforeIndexInt > musicService.tracks.size) {
@@ -1284,10 +1367,22 @@ index 13a6c60..c4e1400 100644
              musicService.add(
                  tracks,
                  index
-@@ -453,10 +459,17 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
+             )
+-            callback.resolve(index)
++            index
+         } catch (exception: Exception) {
+             rejectWithException(callback, exception)
+-        }
++            return@launchInScope
++        }
++        callback.resolve(addedIndex)
+     }
+
+     override fun load(data: ReadableMap?, callback: Promise) = launchInScope {
+@@ -453,10 +472,17 @@
          callback.resolve(null)
      }
- 
+
 +    override fun setPitch(pitch: Double, callback: Promise) = launchInScope {
 +        if (verifyServiceBoundOrReject(callback)) return@launchInScope
 +
@@ -1297,13 +1392,27 @@ index 13a6c60..c4e1400 100644
 +
      override fun getRate(callback: Promise) = launchInScope {
          if (verifyServiceBoundOrReject(callback)) return@launchInScope
- 
+
 -        callback.resolve(musicService.getRate())
 +        callback.resolve(musicService.getRate().toDouble())
      }
- 
+
      override fun setRepeatMode(mode: Double, callback: Promise) = launchInScope {
-@@ -533,6 +546,7 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
+@@ -508,10 +534,11 @@
+         try {
+             musicService.clear()
+             musicService.add(readableArrayToTrackList(data))
+-            callback.resolve(null)
+         } catch (exception: Exception) {
+             rejectWithException(callback, exception)
+-        }
++            return@launchInScope
++        }
++        callback.resolve(null)
+     }
+
+     override fun getActiveTrackIndex(callback: Promise) = launchInScope {
+@@ -533,6 +560,7 @@
      override fun getProgress(callback: Promise) = launchInScope {
          if (verifyServiceBoundOrReject(callback)) return@launchInScope
          val bundle = Bundle()
@@ -3272,3 +3381,145 @@ index 0b188b7..7156bcb 100644
  /**
   * Sets the queue.
   *
+diff --git a/node_modules/react-native-track-player/android/src/main/java/com/doublesymmetry/kotlinaudio/players/components/WmaResolver.kt b/node_modules/react-native-track-player/android/src/main/java/com/doublesymmetry/kotlinaudio/players/components/WmaResolver.kt
+new file mode 100644
+--- /dev/null
++++ b/node_modules/react-native-track-player/android/src/main/java/com/doublesymmetry/kotlinaudio/players/components/WmaResolver.kt
+@@ -0,0 +1,80 @@
++package com.doublesymmetry.kotlinaudio.players.components
++
++import android.content.Context
++import android.net.Uri
++import androidx.media3.common.util.UnstableApi
++import androidx.media3.datasource.DataSpec
++import androidx.media3.datasource.ResolvingDataSource
++import com.arthenica.ffmpegkit.FFmpegKit
++import com.arthenica.ffmpegkit.FFmpegKitConfig
++import com.arthenica.ffmpegkit.ReturnCode
++import java.io.File
++import java.io.IOException
++import java.security.MessageDigest
++
++/** Runs on Media3's loader thread, only when a local source is actually opened. */
++@UnstableApi
++internal class WmaResolver(
++    private val context: Context,
++    private val convert: (Uri, File) -> Unit = { uri, output ->
++        val input = if (uri.scheme == "content") {
++            FFmpegKitConfig.getSafParameterForRead(context, uri)
++        } else {
++            uri.path ?: throw IOException("Missing WMA path")
++        }
++        val session = FFmpegKit.executeWithArguments(arrayOf(
++            "-nostdin", "-v", "error", "-y", "-protocol_whitelist", "file,saf",
++            "-f", "asf", "-i", input, "-map", "0:a:0", "-map_metadata", "-1",
++            "-sample_fmt", "s16", "-ac", "2", "-ar", "44100",
++            "-c:a", "flac", "-compression_level", "0", "-f", "flac", output.absolutePath
++        ))
++        if (!ReturnCode.isSuccess(session.returnCode)) throw IOException("Cannot decode WMA")
++    }
++) : ResolvingDataSource.Resolver {
++    private val cache by lazy { File(context.cacheDir, "wma-playback") }
++    private var contentCopy: File? = null
++
++    override fun resolveDataSpec(dataSpec: DataSpec): DataSpec {
++        val uri = dataSpec.uri
++        try {
++            val file = synchronized(WmaResolver::class.java) {
++                if (uri.scheme == "content") {
++                    contentCopy?.takeIf { it.isFile } ?: prepare(uri, java.util.UUID.randomUUID().toString())
++                        .also { contentCopy = it }
++                } else {
++                    val source = File(uri.path ?: throw IOException("Missing WMA path"))
++                    if (!source.isFile) throw IOException("Missing WMA file")
++                    val revision = "${source.path}:${source.length()}:${source.lastModified()}"
++                    val key = MessageDigest.getInstance("SHA-256").digest(revision.toByteArray())
++                        .joinToString("") { "%02x".format(it) }
++                    prepare(uri, key)
++                }
++            }
++            return dataSpec.withUri(Uri.fromFile(file))
++        } catch (error: RuntimeException) {
++            throw IOException("WMA playback failed", error)
++        }
++    }
++
++    private fun prepare(uri: Uri, key: String): File {
++        val target = File(cache, "$key.flac")
++        if (target.isFile) return target
++        cache.mkdirs()
++        // Keep the previous deck for crossfade. Incomplete files never become cache hits.
++        cache.listFiles()?.sortedByDescending { it.lastModified() }?.drop(1)?.forEach { it.delete() }
++        val temp = File.createTempFile("audio", ".part", cache)
++        try {
++            convert(uri, temp)
++            if (temp.length() == 0L || !temp.renameTo(target)) throw IOException("Invalid WMA output")
++            return target
++        } finally {
++            temp.delete()
++        }
++    }
++
++    companion object {
++        fun matches(uri: Uri): Boolean =
++            (uri.scheme == null || uri.scheme == "file" || uri.scheme == "content") &&
++                uri.lastPathSegment?.endsWith(".wma", ignoreCase = true) == true
++    }
++}
+diff --git a/node_modules/react-native-track-player/android/src/test/java/com/doublesymmetry/kotlinaudio/players/components/WmaResolverTest.kt b/node_modules/react-native-track-player/android/src/test/java/com/doublesymmetry/kotlinaudio/players/components/WmaResolverTest.kt
+new file mode 100644
+--- /dev/null
++++ b/node_modules/react-native-track-player/android/src/test/java/com/doublesymmetry/kotlinaudio/players/components/WmaResolverTest.kt
+@@ -0,0 +1,52 @@
++package com.doublesymmetry.kotlinaudio.players.components
++
++import android.net.Uri
++import androidx.media3.datasource.DataSpec
++import org.junit.Assert.*
++import org.junit.Test
++import org.junit.runner.RunWith
++import org.robolectric.RobolectricTestRunner
++import org.robolectric.RuntimeEnvironment
++import org.robolectric.annotation.Config
++import java.io.File
++import java.io.IOException
++
++@RunWith(RobolectricTestRunner::class)
++@Config(sdk = [28], manifest = Config.NONE)
++class WmaResolverTest {
++    private val context = RuntimeEnvironment.getApplication()
++
++    @Test fun resolvesOnlyLocalWmaAndPreservesSeekOffsets() {
++        assertFalse(WmaResolver.matches(Uri.parse("https://example.org/song.wma")))
++        assertFalse(WmaResolver.matches(Uri.parse("file:///song.mp3")))
++        val source = File(context.cacheDir, "test #1.WMA").apply { writeText("original") }
++        val uri = Uri.fromFile(source)
++        assertTrue(WmaResolver.matches(uri))
++        var calls = 0
++        val resolver = WmaResolver(context) { _, output -> output.writeText("audio" + ++calls) }
++        val first = resolver.resolveDataSpec(DataSpec(uri))
++        val seek = resolver.resolveDataSpec(DataSpec(uri, 45, 80))
++        assertEquals(first.uri, seek.uri)
++        assertEquals(45L, seek.position)
++        assertEquals(80L, seek.length)
++        assertEquals(1, calls)
++        assertEquals("original", source.readText())
++        source.appendText("changed")
++        assertNotEquals(first.uri, resolver.resolveDataSpec(DataSpec(uri)).uri)
++        assertEquals(2, calls)
++    }
++
++    @Test fun retriesFailuresWithoutServingPartialAudio() {
++        val uri = Uri.parse("content://provider/song.wma")
++        assertTrue(WmaResolver.matches(uri))
++        var attempts = 0
++        val resolver = WmaResolver(context) { _, output ->
++            output.writeText("audio")
++            if (++attempts == 1) throw IOException("Invalid audio")
++        }
++        assertThrows(IOException::class.java) { resolver.resolveDataSpec(DataSpec(uri)) }
++        val spec = DataSpec(uri)
++        assertEquals(resolver.resolveDataSpec(spec).uri, resolver.resolveDataSpec(spec).uri)
++        assertEquals(2, attempts)
++    }
++}

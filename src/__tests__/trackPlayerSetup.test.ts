@@ -32,6 +32,6 @@ it.each(['android', 'ios'] as const)('configures an existing player on %s withou
 it('initializes a missing player after normalization and configures interruptions', async () => {
   (TrackPlayer.getActiveTrack as jest.Mock).mockRejectedValueOnce(new Error('Not initialized'));
   expect(await setupPlayer()).toBe(true);
-  expect(TrackPlayer.setupPlayer).toHaveBeenCalledWith({ autoHandleInterruptions: true });
+  expect(TrackPlayer.setupPlayer).toHaveBeenCalledWith({ autoHandleInterruptions: true, minBuffer: 8, maxBuffer: 15, playBuffer: 2 });
   expect((initializeReplayGain as jest.Mock).mock.invocationCallOrder[0]).toBeLessThan((TrackPlayer.setupPlayer as jest.Mock).mock.invocationCallOrder[0]);
 });

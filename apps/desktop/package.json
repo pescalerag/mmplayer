@@ -1,6 +1,6 @@
 {
   "name": "@mmplayer/desktop",
-  "version": "3.1.0-beta.1",
+  "version": "3.1.1-beta.1",
   "private": true,
   "type": "module",
   "main": "build/main.cjs",
@@ -20,6 +20,7 @@
     "test:sheets": "node scripts/test-sheets.mjs"
   },
   "dependencies": {
+    "@audio/decode-wma": "1.4.0",
     "@mmplayer/core": "*",
     "@mmplayer/data": "*",
     "@mmplayer/platform": "*",

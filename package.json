@@ -1,7 +1,7 @@
 {
   "name": "mmplayer",
   "main": "index.js",
-  "version": "3.1.0",
+  "version": "3.1.1",
   "workspaces": [
     "apps/desktop",
     "apps/server",
