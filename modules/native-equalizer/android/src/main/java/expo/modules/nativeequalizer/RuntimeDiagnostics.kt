@@ -15,19 +15,34 @@ import java.util.concurrent.atomic.AtomicReference
 
 /** Release diagnostics: read-only reflection checks and isolated scratch resources. */
 internal object RuntimeDiagnostics {
+    @Volatile private var crashPreferences: android.content.SharedPreferences? = null
     private var installed = false
     private const val PREFS = "mmplayer_runtime_errors"
 
     @Synchronized fun install(context: Context) {
         if (installed) return
         installed = true
+        Thread({
+            val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            prefs.contains("lastCrash")
+            crashPreferences = prefs
+        }, "CrashPreferences").start()
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
             try {
-                context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-                    .putString("lastCrash", "${System.currentTimeMillis()} ${thread.name}\n${error.stackTraceToString().take(24000)}").commit()
-            } catch (_: Exception) { }
-            previous?.uncaughtException(thread, error)
+                // A dying main thread cannot wait for the preferences writer.
+                if (error !is OutOfMemoryError) {
+                    val summary = "${System.currentTimeMillis()} ${thread.name}\n${error.javaClass.name}"
+                    val report = if (thread === android.os.Looper.getMainLooper().thread) {
+                        summary + "\n" + error.stackTrace.take(32).joinToString("\n")
+                    } else {
+                        error.stackTraceToString().take(24000)
+                    }
+                    crashPreferences?.edit()?.putString("lastCrash", report)?.apply()
+                }
+            } finally {
+                previous?.uncaughtException(thread, error)
+            }
         }
     }
 
