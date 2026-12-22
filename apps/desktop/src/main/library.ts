@@ -1,3 +1,4 @@
+import { wmaPlaybackPath } from "./wma";
 import { archiveSize, createArchive, extractArchive } from "./archives";
 import { replaceFile } from './atomicFile';
 import { randomUUID } from "node:crypto";
@@ -1108,6 +1109,8 @@ export class DesktopLibrary {
     if (!path) return null;
     try {
       await access(path);
+      if (kind === "track" && extname(path).toLowerCase() === ".wma")
+        return await wmaPlaybackPath(path, this.directory);
       return path;
     } catch {
       return null;

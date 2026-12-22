@@ -20,6 +20,7 @@
     "test:sheets": "node scripts/test-sheets.mjs"
   },
   "dependencies": {
+    "@audio/decode-wma": "1.4.0",
     "@mmplayer/core": "*",
     "@mmplayer/data": "*",
     "@mmplayer/platform": "*",
